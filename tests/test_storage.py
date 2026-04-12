@@ -60,6 +60,50 @@ class TestStorage(unittest.TestCase):
         filepath = os.path.join(self.test_dir, "nonexistent.json")
         self.assertEqual(load_json(filepath), {})
 
+    def test_list_tasks_caching(self):
+        import satya.core.storage as storage
+        import shutil
+
+        # Setup a temporary tasks directory
+        tasks_dir = os.path.join(self.test_dir, "tasks_test")
+        os.makedirs(tasks_dir, exist_ok=True)
+
+        with patch("satya.core.storage.TASKS_DIR", tasks_dir):
+            # 1. Create a task
+            task_path = os.path.join(tasks_dir, "task1.json")
+            data = {"id": "task1", "title": "Task 1"}
+            storage.save_json(task_path, data)
+
+            # 2. First list (cold)
+            tasks1 = storage.list_tasks()
+            self.assertEqual(len(tasks1), 1)
+            self.assertEqual(tasks1[0]["title"], "Task 1")
+
+            # 3. Second list (warm)
+            tasks2 = storage.list_tasks()
+            self.assertEqual(tasks1, tasks2)
+
+            # 4. Modify data in-place (testing deepcopy)
+            tasks2[0]["title"] = "Modified"
+            tasks3 = storage.list_tasks()
+            self.assertEqual(tasks3[0]["title"], "Task 1")
+
+            # 5. Add a new task (invalidates cache via save_json)
+            task_path2 = os.path.join(tasks_dir, "task2.json")
+            data2 = {"id": "task2", "title": "Task 2"}
+            storage.save_json(task_path2, data2)
+
+            tasks4 = storage.list_tasks()
+            self.assertEqual(len(tasks4), 2)
+
+            # 6. Delete a task (invalidates cache via delete_task_file)
+            with patch("satya.core.storage.get_task_path", return_value=task_path):
+                storage.delete_task_file("task1")
+
+            tasks5 = storage.list_tasks()
+            self.assertEqual(len(tasks5), 1)
+            self.assertEqual(tasks5[0]["id"], "task2")
+
     def test_ensure_satya_dirs(self):
         import satya.core.storage as storage
         with patch.multiple(storage,
