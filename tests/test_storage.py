@@ -6,16 +6,6 @@ import json
 import sys
 from types import ModuleType
 
-# Mock 'requests' and other potentially missing dependencies
-sys.modules['requests'] = ModuleType('requests')
-bs4_mock = ModuleType('bs4')
-bs4_mock.BeautifulSoup = MagicMock()
-sys.modules['bs4'] = bs4_mock
-sys.modules['markdownify'] = ModuleType('markdownify')
-sys.modules['git'] = ModuleType('git')
-sys.modules['pandas'] = ModuleType('pandas')
-sys.modules['streamlit'] = ModuleType('streamlit')
-
 # Ensure src is in sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
