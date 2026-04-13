@@ -544,6 +544,13 @@ def get_priority_badge(priority):
 def get_priority_class(priority):
     return f"priority-{html.escape((priority or 'medium').lower())}"
 
+def format_date(iso_str):
+    """Format an ISO date string to a human-readable format."""
+    dt = parse_iso(iso_str)
+    if not dt or isinstance(dt, str):
+        return html.escape(str(iso_str or "N/A"))
+    return dt.strftime("%b %d, %Y %H:%M")
+
 def parse_iso(iso_str):
     """Robust ISO parser that handles Z and ensures timezone awareness."""
     if not iso_str:
@@ -588,24 +595,6 @@ def format_time_ago(iso_str):
         return f"{minutes}m ago" if minutes > 0 else "Just now"
     except:
         return html.escape(str(iso_str or ""))
-
-    now = datetime.now(timezone.utc)
-    diff = now - dt
-    seconds = int(diff.total_seconds())
-
-    if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
-    return f"{diff.days // 365}y ago"
 
 
 with st.sidebar:
