@@ -2,6 +2,7 @@ import os
 import json
 import fcntl
 import logging
+import copy
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -11,12 +12,16 @@ TASKS_DIR = os.path.join(SATYA_DIR, "tasks")
 TRUTH_DIR = os.path.join(SATYA_DIR, "truth")
 AGENTS_DIR = os.path.join(SATYA_DIR, "agents")
 
+_TASKS_CACHE: List[Dict[str, Any]] = []
+_TASKS_MTIME: float = -1.0
+
 def ensure_satya_dirs() -> None:
     os.makedirs(TASKS_DIR, exist_ok=True)
     os.makedirs(TRUTH_DIR, exist_ok=True)
     os.makedirs(AGENTS_DIR, exist_ok=True)
 
 def save_json(filepath: str, data: Any) -> bool:
+    global _TASKS_MTIME
     tmp_filepath = filepath + ".tmp"
     lock_filepath = filepath + ".lock"
 
@@ -32,6 +37,8 @@ def save_json(filepath: str, data: Any) -> bool:
 
                 # Atomic rename
                 os.rename(tmp_filepath, filepath)
+                if filepath.startswith(TASKS_DIR):
+                    _TASKS_MTIME = -1.0
                 return True
             finally:
                 # Release lock
@@ -87,18 +94,32 @@ def get_task_path(task_id: str) -> str:
     return os.path.join(TASKS_DIR, f"{safe_task_id}.json")
 
 def list_tasks() -> List[Dict[str, Any]]:
+    global _TASKS_CACHE, _TASKS_MTIME
     if not os.path.exists(TASKS_DIR):
         return []
+
+    try:
+        current_mtime = os.path.getmtime(TASKS_DIR)
+        if current_mtime == _TASKS_MTIME:
+            return copy.deepcopy(_TASKS_CACHE)
+    except OSError:
+        current_mtime = -1.0
+
     tasks = []
     for f in os.listdir(TASKS_DIR):
         if f.endswith('.json'):
             tasks.append(load_json(os.path.join(TASKS_DIR, f)))
-    return tasks
+
+    _TASKS_CACHE = tasks
+    _TASKS_MTIME = current_mtime
+    return copy.deepcopy(tasks)
 
 def delete_task_file(task_id: str) -> bool:
+    global _TASKS_MTIME
     filepath = get_task_path(task_id)
     if os.path.exists(filepath):
         os.remove(filepath)
+        _TASKS_MTIME = -1.0
         return True
     return False
 
