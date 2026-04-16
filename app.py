@@ -560,7 +560,15 @@ def parse_iso(iso_str):
             dt = dt.replace(tzinfo=timezone.utc)
         return dt
     except:
+        return None
+
+def format_date(iso_str):
+    dt = parse_iso(iso_str)
+    if not dt:
         return html.escape(str(iso_str or "N/A"))
+    if isinstance(dt, str): # Fallback from parse_iso if it returned escaped string (though I changed it to None)
+        return dt
+    return dt.strftime("%b %d, %Y %H:%M")
 
 def format_time_ago(iso_str):
     try:
@@ -630,7 +638,8 @@ with st.sidebar:
     page = st.radio(
         "Navigation",
         ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
-        label_visibility="collapsed"
+        label_visibility="collapsed",
+        index=default_index
     )
 
     st.markdown("---")
