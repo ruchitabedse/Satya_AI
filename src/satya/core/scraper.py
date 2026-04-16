@@ -1,8 +1,34 @@
 import requests
+import socket
+import ipaddress
+from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 import markdownify
 from . import storage
 from .git_handler import GitHandler
+
+def is_safe_url(url):
+    """Validate URL scheme and check if the resolved IP is global/public."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ('http', 'https'):
+        return False
+
+    hostname = parsed.hostname
+    if not hostname:
+        return False
+
+    try:
+        # Get all address info for the hostname
+        addr_info = socket.getaddrinfo(hostname, parsed.port or (80 if parsed.scheme == 'http' else 443))
+        for info in addr_info:
+            ip_str = info[4][0]
+            ip = ipaddress.ip_address(ip_str)
+            # Block private, loopback, link-local, reserved, etc.
+            if not ip.is_global:
+                return False
+        return True
+    except (socket.gaierror, ValueError):
+        return False
 
 class Scraper:
     def __init__(self, repo_path="."):
@@ -12,7 +38,24 @@ class Scraper:
 
     def fetch_and_save(self, url, title=None):
         try:
-            response = requests.get(url, timeout=10)
+            session = requests.Session()
+            current_url = url
+            max_redirects = 5
+
+            for _ in range(max_redirects):
+                if not is_safe_url(current_url):
+                    print(f"SSRF Protection: Blocked unsafe URL: {current_url}")
+                    return None
+
+                response = session.get(current_url, timeout=10, allow_redirects=False)
+                if 300 <= response.status_code < 400 and 'Location' in response.headers:
+                    current_url = requests.compat.urljoin(current_url, response.headers['Location'])
+                    continue
+                break
+            else:
+                print(f"Scraper Error: Too many redirects for {url}")
+                return None
+
             response.raise_for_status()
 
             soup = BeautifulSoup(response.content, 'html.parser')
