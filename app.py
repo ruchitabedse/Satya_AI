@@ -562,6 +562,15 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
+def format_date(iso_str):
+    """Format an ISO string into a human-readable date."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, str):
+        return dt
+    if not dt:
+        return html.escape(str(iso_str or "N/A"))
+    return dt.strftime("%b %d, %Y")
+
 def format_time_ago(iso_str):
     try:
         # Handle 'Z' suffix and possible double offset in Python 3.11+
