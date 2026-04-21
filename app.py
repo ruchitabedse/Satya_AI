@@ -19,6 +19,13 @@ st.set_page_config(
 if "theme" not in st.session_state:
     st.session_state.theme = "dark"
 
+if "ab_variant" not in st.session_state:
+    # Use timestamp to seed variant choice once per session
+    st.session_state.ab_variant = "A" if int(datetime.now(timezone.utc).timestamp()) % 2 == 0 else "B"
+
+if "cta_variant" not in st.session_state:
+    st.session_state.cta_variant = "1" if int(datetime.now(timezone.utc).timestamp()) % 4 < 2 else "2"
+
 is_dark = st.session_state.theme == "dark"
 
 DARK_VARS = """
@@ -562,32 +569,18 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
+def format_date(iso_str):
+    """Format an ISO timestamp into 'MMM DD, YYYY' format."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return dt.strftime("%b %d, %Y")
+    return str(dt)
+
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
-        return html.escape(str(iso_str or ""))
+    """Format an ISO timestamp into a relative 'time ago' string."""
+    dt = parse_iso(iso_str)
+    if not isinstance(dt, datetime):
+        return str(dt)
 
     now = datetime.now(timezone.utc)
     diff = now - dt
@@ -623,13 +616,18 @@ with st.sidebar:
     query_params = st.query_params
     default_index = 0
     if "page" in query_params:
-        target_page = query_params["page"].replace("+", " ")
-        if target_page in nav_options:
-            default_index = nav_options.index(target_page)
+        target_page = query_params.get("page")
+        if isinstance(target_page, list):
+            target_page = target_page[0]
+        if target_page:
+            target_page = target_page.replace("+", " ")
+            if target_page in nav_options:
+                default_index = nav_options.index(target_page)
 
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
+        nav_options,
+        index=default_index,
         label_visibility="collapsed"
     )
 
@@ -693,8 +691,8 @@ with st.sidebar:
     st.markdown("---")
 
     # Variant Selection for A/B Testing Demo
-    headline_variant = "A" if datetime.now().second % 2 == 0 else "B"
-    cta_variant = "1" if datetime.now().second % 4 < 2 else "2"
+    headline_variant = st.session_state.ab_variant
+    cta_variant = st.session_state.cta_variant
 
     mobile_headlines = {"A": "Main Owner", "B": "Lead Mission"}
     mobile_ctas = {"1": "Setup", "2": "Start"}
@@ -809,8 +807,8 @@ if page == "Dashboard":
     st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
 
     # Variant Selection for A/B Testing Demo
-    headline_variant = "A" if datetime.now().second % 2 == 0 else "B"
-    cta_variant = "1" if datetime.now().second % 4 < 2 else "2"
+    headline_variant = st.session_state.ab_variant
+    cta_variant = st.session_state.cta_variant
 
     hero_headlines = {
         "A": "Command Your Mission: Meet the Main Owner",
@@ -1214,7 +1212,7 @@ elif page == "Agent Logs":
 
 
 # ─── MAIN OWNER PAGE ─────────────────────────────────────
-elif page == "Main Owner":
+elif page == "Main Owner Guide":
     st.markdown('<div class="hero-header">Main Owner Setup</div>', unsafe_allow_html=True)
     st.markdown('<div class="page-subtitle">Designate a primary human administrator for unified oversight and master control</div>', unsafe_allow_html=True)
 
