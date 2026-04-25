@@ -549,22 +549,7 @@ def parse_iso(iso_str):
     if not iso_str:
         return None
     try:
-        # Handle cases like '2023-10-27T10:00:00+00:00Z'
-        if iso_str.endswith('Z'):
-            clean_iso = iso_str.replace('Z', '+00:00')
-        else:
-            clean_iso = iso_str
-
-        dt = datetime.fromisoformat(clean_iso)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt
-    except:
-        return html.escape(str(iso_str or "N/A"))
-
-def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
+        # Clean up double offsets or inconsistent Z usage
         clean_iso = iso_str
         if clean_iso.endswith('Z'):
             clean_iso = clean_iso[:-1]
@@ -572,40 +557,46 @@ def format_time_ago(iso_str):
                 clean_iso += '+00:00'
 
         dt = datetime.fromisoformat(clean_iso)
-
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except:
+        return None
+
+def format_date(iso_str):
+    """Format ISO string into a human-readable absolute date."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return f'<time datetime="{html.escape(iso_str)}">{dt.strftime("%b %d, %Y, %H:%M")}</time>'
+    return html.escape(str(iso_str or "N/A"))
+
+def format_time_ago(iso_str):
+    """Format ISO string into a human-readable relative time."""
+    try:
+        dt = parse_iso(iso_str)
+        if not dt:
+            return html.escape(str(iso_str or ""))
 
         diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
+        seconds = int(diff.total_seconds())
+
+        if seconds < 0:
+            res = "Just now"
+        elif seconds < 60:
+            res = f"{seconds}s ago"
+        elif seconds < 3600:
+            res = f"{seconds // 60}m ago"
+        elif seconds < 86400:
+            res = f"{seconds // 3600}h ago"
+        elif diff.days < 30:
+            res = f"{diff.days}d ago"
+        elif diff.days < 365:
+            res = f"{diff.days // 30}mo ago"
+        else:
+            res = f"{diff.days // 365}y ago"
+        return f'<time datetime="{html.escape(iso_str)}">{res}</time>'
     except:
         return html.escape(str(iso_str or ""))
-
-    now = datetime.now(timezone.utc)
-    diff = now - dt
-    seconds = int(diff.total_seconds())
-
-    if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
-    return f"{diff.days // 365}y ago"
 
 
 with st.sidebar:
@@ -629,7 +620,8 @@ with st.sidebar:
 
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
+        nav_options,
+        index=default_index,
         label_visibility="collapsed"
     )
 
@@ -1021,8 +1013,8 @@ elif page == "Task Board":
                     </div>
                     <div class="task-meta">
                         <span title="Task ID" style="font-family: monospace; background: var(--border); padding: 1px 4px; border-radius: 4px; font-size: 0.7rem;">{html.escape(task.get('id', ''))}</span> &middot;
-                        &#128100; {html.escape(task.get('assignee', 'Unassigned'))} &middot;
-                        &#128197; {format_date(task.get('created_at', ''))}
+                        <span role="img" aria-label="assignee">&#128100;</span> {html.escape(task.get('assignee', 'Unassigned'))} &middot;
+                        <span role="img" aria-label="created at">&#128197;</span> {format_date(task.get('created_at', ''))}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -1214,7 +1206,7 @@ elif page == "Agent Logs":
 
 
 # ─── MAIN OWNER PAGE ─────────────────────────────────────
-elif page == "Main Owner":
+elif page == "Main Owner Guide":
     st.markdown('<div class="hero-header">Main Owner Setup</div>', unsafe_allow_html=True)
     st.markdown('<div class="page-subtitle">Designate a primary human administrator for unified oversight and master control</div>', unsafe_allow_html=True)
 
