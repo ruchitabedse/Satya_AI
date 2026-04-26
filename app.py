@@ -95,6 +95,10 @@ section[data-testid="stSidebar"] [data-testid="stMarkdown"] {{
     color: var(--text-primary);
 }}
 
+section[data-testid="stSidebar"] label {{
+    color: var(--text-primary) !important;
+}}
+
 .hero-header {{
     background: linear-gradient(135deg, #6C5CE7 0%, #A29BFE 50%, #74B9FF 100%);
     -webkit-background-clip: text;
@@ -560,52 +564,41 @@ def parse_iso(iso_str):
             dt = dt.replace(tzinfo=timezone.utc)
         return dt
     except:
-        return html.escape(str(iso_str or "N/A"))
+        return None
+
+def format_date(iso_str):
+    """Converts ISO timestamps into accessible human-readable date strings."""
+    dt = parse_iso(iso_str)
+    if not dt:
+        return html.escape(str(iso_str or ""))
+    formatted = dt.strftime("%b %d, %Y, %H:%M")
+    return f'<time datetime="{html.escape(str(iso_str))}" title="{html.escape(str(iso_str))}">{html.escape(formatted)}</time>'
 
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
+    """Returns a relative time string wrapped in a semantic time tag."""
+    dt = parse_iso(iso_str)
+    if not dt:
         return html.escape(str(iso_str or ""))
 
-    now = datetime.now(timezone.utc)
-    diff = now - dt
+    diff = datetime.now(timezone.utc) - dt
     seconds = int(diff.total_seconds())
 
     if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
-    return f"{diff.days // 365}y ago"
+        time_text = "Just now"
+    elif seconds < 60:
+        time_text = f"{seconds}s ago"
+    elif seconds < 3600:
+        time_text = f"{seconds // 60}m ago"
+    elif seconds < 86400:
+        time_text = f"{seconds // 3600}h ago"
+    elif diff.days < 30:
+        time_text = f"{diff.days}d ago"
+    elif diff.days < 365:
+        time_text = f"{diff.days // 30}mo ago"
+    else:
+        time_text = f"{diff.days // 365}y ago"
+
+    return f'<time datetime="{html.escape(str(iso_str))}" title="{html.escape(str(iso_str))}">{time_text}</time>'
 
 
 with st.sidebar:
@@ -629,7 +622,8 @@ with st.sidebar:
 
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
+        nav_options,
+        index=default_index,
         label_visibility="collapsed"
     )
 
@@ -942,7 +936,7 @@ if page == "Dashboard":
             st.markdown(f"""
             <div style="font-size: 0.85rem; padding: 0.5rem; border-left: 3px solid var(--info); margin-bottom: 0.5rem; background: var(--bg-card); border-radius: 4px;">
                 <span style="color: var(--text-secondary); font-size: 0.75rem;">{ts}</span> &mdash;
-                <strong>{html.escape(agent)}</strong> <span style="color: var(--primary-light);">{html.escape(action)}</span> on <em>{html.escape(task_title)}</em>: {html.escape(details)}
+                <span role="img" aria-label="assignee">👤</span> <strong>{html.escape(agent)}</strong> <span style="color: var(--primary-light);">{html.escape(action)}</span> on <em>{html.escape(task_title)}</em>: {html.escape(details)}
             </div>
             """, unsafe_allow_html=True)
     else:
@@ -1021,8 +1015,8 @@ elif page == "Task Board":
                     </div>
                     <div class="task-meta">
                         <span title="Task ID" style="font-family: monospace; background: var(--border); padding: 1px 4px; border-radius: 4px; font-size: 0.7rem;">{html.escape(task.get('id', ''))}</span> &middot;
-                        &#128100; {html.escape(task.get('assignee', 'Unassigned'))} &middot;
-                        &#128197; {format_date(task.get('created_at', ''))}
+                        <span role="img" aria-label="assignee">👤</span> {html.escape(task.get('assignee', 'Unassigned'))} &middot;
+                        <span role="img" aria-label="created at">📅</span> {format_date(task.get('created_at', ''))}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -1214,7 +1208,7 @@ elif page == "Agent Logs":
 
 
 # ─── MAIN OWNER PAGE ─────────────────────────────────────
-elif page == "Main Owner":
+elif page == "Main Owner Guide":
     st.markdown('<div class="hero-header">Main Owner Setup</div>', unsafe_allow_html=True)
     st.markdown('<div class="page-subtitle">Designate a primary human administrator for unified oversight and master control</div>', unsafe_allow_html=True)
 
