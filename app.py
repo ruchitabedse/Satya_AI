@@ -562,31 +562,21 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
+def format_date(iso_str):
+    """Formats an ISO timestamp into a human-readable absolute date string."""
+    dt = parse_iso(iso_str)
+    if not isinstance(dt, datetime):
+        return html.escape(str(iso_str or "N/A"))
+
+    # Format: Oct 27, 2023, 10:00
+    formatted = dt.strftime("%b %d, %Y, %H:%M")
+    return f'<time datetime="{html.escape(str(iso_str))}" title="{html.escape(str(iso_str))}">{html.escape(formatted)}</time>'
+
+
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
+    """Formats an ISO timestamp into a relative time string (e.g., 5m ago)."""
+    dt = parse_iso(iso_str)
+    if not isinstance(dt, datetime):
         return html.escape(str(iso_str or ""))
 
     now = datetime.now(timezone.utc)
@@ -594,18 +584,21 @@ def format_time_ago(iso_str):
     seconds = int(diff.total_seconds())
 
     if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
-    return f"{diff.days // 365}y ago"
+        display = "Just now"
+    elif seconds < 60:
+        display = f"{seconds}s ago"
+    elif seconds < 3600:
+        display = f"{seconds // 60}m ago"
+    elif seconds < 86400:
+        display = f"{seconds // 3600}h ago"
+    elif diff.days < 30:
+        display = f"{diff.days}d ago"
+    elif diff.days < 365:
+        display = f"{diff.days // 30}mo ago"
+    else:
+        display = f"{diff.days // 365}y ago"
+
+    return f'<time datetime="{html.escape(str(iso_str))}" title="{html.escape(str(iso_str))}">{html.escape(display)}</time>'
 
 
 with st.sidebar:
@@ -629,7 +622,8 @@ with st.sidebar:
 
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
+        nav_options,
+        index=default_index,
         label_visibility="collapsed"
     )
 
@@ -685,8 +679,8 @@ with st.sidebar:
     st.markdown("---")
 
     theme_label = "Switch to Light" if is_dark else "Switch to Dark"
-    theme_icon = "&#9728;&#65039;" if is_dark else "&#127769;"
-    if st.button(f"{'Light Mode' if is_dark else 'Dark Mode'}", key="theme_toggle", use_container_width=True):
+    theme_icon = "☀️" if is_dark else "🌙"
+    if st.button(f"{theme_icon} {'Light Mode' if is_dark else 'Dark Mode'}", key="theme_toggle", use_container_width=True):
         st.session_state.theme = "light" if is_dark else "dark"
         st.rerun()
 
@@ -700,7 +694,7 @@ with st.sidebar:
     mobile_ctas = {"1": "Setup", "2": "Start"}
     st.markdown(f"""
     <div class="promo-card promo-mobile" style="margin: 0.5rem; padding: 1rem;">
-        <div class="promo-icon" style="font-size: 1.5rem; margin-bottom: 0.5rem;">&#128081;</div>
+        <div class="promo-icon" style="font-size: 1.5rem; margin-bottom: 0.5rem;"><span role="img" aria-label="crown">&#128081;</span></div>
         <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-primary);">{mobile_headlines[headline_variant]}</div>
         <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.8rem;">Establish Mission Authority</div>
         <a href="?page=Main+Owner+Guide" class="promo-cta" style="padding: 0.3rem 0.8rem; font-size: 0.7rem; display: block;">{mobile_ctas[cta_variant]}</a>
@@ -753,7 +747,7 @@ if page == "Dashboard":
         <div class="card-headline">Master Your AI Fleet</div>
         <div class="card-body">Designate a Main Owner for unified oversight, master permissions, and central governance across all agent sessions.</div>
         <div>
-            <a href="#" class="card-cta">Start Onboarding</a>
+            <a href="?page=Main+Owner+Guide" class="card-cta">Start Onboarding</a>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -773,7 +767,7 @@ if page == "Dashboard":
     with c1:
         st.markdown(f"""
         <div class="metric-card">
-            <div class="metric-icon">&#128202;</div>
+            <div class="metric-icon"><span role="img" aria-label="total tasks">&#128202;</span></div>
             <div class="metric-value" style="color: var(--primary-light);">{stats['total']}</div>
             <div class="metric-label">Total Tasks</div>
         </div>
@@ -782,7 +776,7 @@ if page == "Dashboard":
     with c2:
         st.markdown(f"""
         <div class="metric-card">
-            <div class="metric-icon">&#128204;</div>
+            <div class="metric-icon"><span role="img" aria-label="queued tasks">&#128204;</span></div>
             <div class="metric-value" style="color: var(--info);">{stats['queued']}</div>
             <div class="metric-label">To Do</div>
         </div>
@@ -791,7 +785,7 @@ if page == "Dashboard":
     with c3:
         st.markdown(f"""
         <div class="metric-card">
-            <div class="metric-icon">&#9889;</div>
+            <div class="metric-icon"><span role="img" aria-label="tasks in progress">&#9889;</span></div>
             <div class="metric-value" style="color: var(--warning);">{stats['in_progress']}</div>
             <div class="metric-label">In Progress</div>
         </div>
@@ -800,7 +794,7 @@ if page == "Dashboard":
     with c4:
         st.markdown(f"""
         <div class="metric-card">
-            <div class="metric-icon">&#9989;</div>
+            <div class="metric-icon"><span role="img" aria-label="completed tasks">&#9989;</span></div>
             <div class="metric-value" style="color: var(--success);">{stats['done']}</div>
             <div class="metric-label">Completed</div>
         </div>
@@ -855,7 +849,7 @@ if page == "Dashboard":
         else:
             st.markdown("""
             <div class="empty-state">
-                <div class="empty-state-icon">&#128203;</div>
+                <div class="empty-state-icon"><span role="img" aria-label="clipboard">&#128203;</span></div>
                 <div class="empty-state-text">No tasks yet. Create your first task!</div>
             </div>
             """, unsafe_allow_html=True)
@@ -989,9 +983,9 @@ elif page == "Task Board":
     col1, col2, col3 = st.columns(3)
 
     headers = {
-        "queued": ("header-todo", "&#128204; To Do", col1),
-        "in_progress": ("header-progress", "&#9889; In Progress", col2),
-        "done": ("header-done", "&#9989; Done", col3)
+        "queued": ("header-todo", '<span role="img" aria-label="to do">&#128204;</span> To Do', col1),
+        "in_progress": ("header-progress", '<span role="img" aria-label="in progress">&#9889;</span> In Progress', col2),
+        "done": ("header-done", '<span role="img" aria-label="done">&#9989;</span> Done', col3)
     }
 
     for status, (css_class, label, col) in headers.items():
@@ -1002,7 +996,7 @@ elif page == "Task Board":
             if not tasks_by_status[status]:
                 st.markdown("""
                 <div class="empty-state" style="padding: 2rem 1rem;">
-                    <div style="font-size: 2rem; opacity: 0.3;">&#128466;</div>
+                    <div style="font-size: 2rem; opacity: 0.3;"><span role="img" aria-label="empty folders">&#128466;</span></div>
                     <div style="font-size: 0.85rem; color: var(--text-secondary);">No tasks</div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -1021,8 +1015,8 @@ elif page == "Task Board":
                     </div>
                     <div class="task-meta">
                         <span title="Task ID" style="font-family: monospace; background: var(--border); padding: 1px 4px; border-radius: 4px; font-size: 0.7rem;">{html.escape(task.get('id', ''))}</span> &middot;
-                        &#128100; {html.escape(task.get('assignee', 'Unassigned'))} &middot;
-                        &#128197; {format_date(task.get('created_at', ''))}
+                        <span role="img" aria-label="assignee">&#128100;</span> {html.escape(task.get('assignee', 'Unassigned'))} &middot;
+                        <span role="img" aria-label="created at">&#128197;</span> {format_date(task.get('created_at', ''))}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -1110,7 +1104,7 @@ elif page == "Truth Source":
                 <div class="truth-card">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <div>
-                            <div style="font-weight: 600; color: var(--text-primary);">&#128196; {html.escape(fname)}</div>
+                            <div style="font-weight: 600; color: var(--text-primary);"><span role="img" aria-label="document">&#128196;</span> {html.escape(fname)}</div>
                             <div style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.2rem;">
                                 Size: {size_str}
                             </div>
@@ -1120,7 +1114,7 @@ elif page == "Truth Source":
                 """, unsafe_allow_html=True)
 
             with col_act:
-                if st.button("Delete", key=f"del_truth_{idx}", use_container_width=True):
+                if st.button("Delete", key=f"del_truth_{idx}", use_container_width=True, help="Permanently delete this knowledge source"):
                     storage.delete_truth_file(fname)
                     st.rerun()
 
@@ -1138,7 +1132,7 @@ elif page == "Truth Source":
     else:
         st.markdown("""
         <div class="empty-state">
-            <div class="empty-state-icon">&#128218;</div>
+            <div class="empty-state-icon"><span role="img" aria-label="books">&#128218;</span></div>
             <div class="empty-state-text">No knowledge sources yet.</div>
             <div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.5rem;">
                 Add your first source by scraping a URL above.
@@ -1155,7 +1149,7 @@ elif page == "Agent Logs":
     if not os.path.exists(storage.AGENTS_DIR):
         st.markdown("""
         <div class="empty-state">
-            <div class="empty-state-icon">&#128373;</div>
+            <div class="empty-state-icon"><span role="img" aria-label="detective">&#128373;</span></div>
             <div class="empty-state-text">No agent logs directory found.</div>
         </div>
         """, unsafe_allow_html=True)
@@ -1204,7 +1198,7 @@ elif page == "Agent Logs":
         else:
             st.markdown("""
             <div class="empty-state">
-                <div class="empty-state-icon">&#128373;</div>
+                <div class="empty-state-icon"><span role="img" aria-label="detective">&#128373;</span></div>
                 <div class="empty-state-text">No log files found.</div>
                 <div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.5rem;">
                     Agent logs will appear here when agents start sessions using the SDK.
