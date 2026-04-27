@@ -1,8 +1,42 @@
 import requests
+import ipaddress
+import socket
+import logging
+from urllib.parse import urlparse, urljoin
 from bs4 import BeautifulSoup
 import markdownify
 from . import storage
 from .git_handler import GitHandler
+
+logger = logging.getLogger(__name__)
+
+def is_safe_url(url):
+    """
+    Check if a URL is safe to fetch (prevents SSRF).
+    - Checks scheme (http/https only)
+    - Resolves hostname to IP and checks if it's a global/public IP.
+    """
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme not in ('http', 'https'):
+            return False
+
+        hostname = parsed.hostname
+        if not hostname:
+            return False
+
+        # Resolve hostname to IP
+        # We use getaddrinfo to handle both IPv4 and IPv6
+        addr_info = socket.getaddrinfo(hostname, parsed.port or (80 if parsed.scheme == 'http' else 443))
+        for info in addr_info:
+            ip_str = info[4][0]
+            ip = ipaddress.ip_address(ip_str)
+            # is_global is True for addresses that are NOT private, loopback, link-local, etc.
+            if not ip.is_global:
+                return False
+        return True
+    except Exception:
+        return False
 
 class Scraper:
     def __init__(self, repo_path="."):
@@ -12,7 +46,27 @@ class Scraper:
 
     def fetch_and_save(self, url, title=None):
         try:
-            response = requests.get(url, timeout=10)
+            current_url = url
+            response = None
+
+            # Manual redirect handling (up to 5 hops) to prevent SSRF via redirects
+            for _ in range(5):
+                if not is_safe_url(current_url):
+                    logger.warning(f"Blocked unsafe URL: {current_url}")
+                    return None
+
+                response = requests.get(current_url, timeout=10, allow_redirects=False)
+                if response.is_redirect:
+                    next_url = response.headers.get('Location')
+                    if not next_url:
+                        break
+                    current_url = urljoin(current_url, next_url)
+                else:
+                    break
+
+            if not response:
+                return None
+
             response.raise_for_status()
 
             soup = BeautifulSoup(response.content, 'html.parser')
@@ -37,7 +91,7 @@ class Scraper:
             return None
 
         except Exception as e:
-            print(f"Error scraping {url}: {e}")
+            logger.error(f"Error scraping {url}: {e}")
             return None
 
     def list_sources(self):
