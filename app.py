@@ -560,52 +560,45 @@ def parse_iso(iso_str):
             dt = dt.replace(tzinfo=timezone.utc)
         return dt
     except:
-        return html.escape(str(iso_str or "N/A"))
+        return None
+
+def format_date(iso_str):
+    """Converts ISO timestamp into absolute 'Oct 27, 2023, 10:00' strings with semantic tags."""
+    dt = parse_iso(iso_str)
+    if not dt:
+        return f'<span style="color: var(--text-secondary);">{html.escape(str(iso_str or "N/A"))}</span>'
+
+    formatted = dt.strftime("%b %d, %Y, %H:%M")
+    iso_fmt = dt.isoformat()
+    return f'<time datetime="{html.escape(iso_fmt)}" title="{html.escape(iso_fmt)}">{html.escape(formatted)}</time>'
 
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
+    """Returns a relative time string wrapped in a semantic <time> tag."""
+    dt = parse_iso(iso_str)
+    if not dt:
         return html.escape(str(iso_str or ""))
 
-    now = datetime.now(timezone.utc)
-    diff = now - dt
+    diff = datetime.now(timezone.utc) - dt
     seconds = int(diff.total_seconds())
 
     if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
-    return f"{diff.days // 365}y ago"
+        res = "Just now"
+    elif seconds < 60:
+        res = f"{seconds}s ago"
+    elif seconds < 3600:
+        res = f"{seconds // 60}m ago"
+    elif seconds < 86400:
+        res = f"{seconds // 3600}h ago"
+    elif diff.days < 30:
+        res = f"{diff.days}d ago"
+    elif diff.days < 365:
+        res = f"{diff.days // 30}mo ago"
+    else:
+        res = f"{diff.days // 365}y ago"
+
+    iso_fmt = dt.isoformat()
+    abs_fmt = dt.strftime("%b %d, %Y, %H:%M")
+    return f'<time datetime="{html.escape(iso_fmt)}" title="{html.escape(abs_fmt)}">{html.escape(res)}</time>'
 
 
 with st.sidebar:
@@ -629,7 +622,8 @@ with st.sidebar:
 
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
+        nav_options,
+        index=default_index,
         label_visibility="collapsed"
     )
 
@@ -699,12 +693,12 @@ with st.sidebar:
     mobile_headlines = {"A": "Main Owner", "B": "Lead Mission"}
     mobile_ctas = {"1": "Setup", "2": "Start"}
     st.markdown(f"""
-    <div class="promo-card promo-mobile" style="margin: 0.5rem; padding: 1rem;">
+    <article class="promo-card promo-mobile" style="margin: 0.5rem; padding: 1rem;" onclick="window.location.href='?page=Main+Owner+Guide'">
         <div class="promo-icon" style="font-size: 1.5rem; margin-bottom: 0.5rem;">&#128081;</div>
         <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-primary);">{mobile_headlines[headline_variant]}</div>
         <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.8rem;">Establish Mission Authority</div>
         <a href="?page=Main+Owner+Guide" class="promo-cta" style="padding: 0.3rem 0.8rem; font-size: 0.7rem; display: block;">{mobile_ctas[cta_variant]}</a>
-    </div>
+    </article>
     """, unsafe_allow_html=True)
 
     st.markdown("""
@@ -749,13 +743,13 @@ if page == "Dashboard":
 
     # Main Owner Promo Hero Card
     st.markdown("""
-    <div class="promo-card hero-card">
+    <article class="promo-card hero-card" onclick="window.location.href='?page=Main+Owner+Guide'">
         <div class="card-headline">Master Your AI Fleet</div>
         <div class="card-body">Designate a Main Owner for unified oversight, master permissions, and central governance across all agent sessions.</div>
         <div>
-            <a href="#" class="card-cta">Start Onboarding</a>
+            <a href="?page=Main+Owner+Guide" class="card-cta">Start Onboarding</a>
         </div>
-    </div>
+    </article>
     """, unsafe_allow_html=True)
 
     from satya.core import get_stale_tasks
@@ -889,13 +883,13 @@ if page == "Dashboard":
         compact_ctas = {"1": "Get Started", "2": "Enable Now"}
 
         st.markdown(f"""
-        <div class="promo-card promo-compact">
+        <article class="promo-card promo-compact" onclick="window.location.href='?page=Main+Owner+Guide'">
             <div>
                 <div style="font-weight: 700; color: var(--text-primary);">{compact_headlines[headline_variant]}</div>
                 <div style="font-size: 0.8rem; color: var(--text-secondary);">Unify your agent's mission today.</div>
             </div>
             <a href="?page=Main+Owner+Guide" class="promo-cta" style="padding: 0.4rem 1rem; font-size: 0.75rem;">{compact_ctas[cta_variant]}</a>
-        </div>
+        </article>
         """, unsafe_allow_html=True)
 
         if stats["total"] > 0:
@@ -1214,7 +1208,7 @@ elif page == "Agent Logs":
 
 
 # ─── MAIN OWNER PAGE ─────────────────────────────────────
-elif page == "Main Owner":
+elif page == "Main Owner Guide":
     st.markdown('<div class="hero-header">Main Owner Setup</div>', unsafe_allow_html=True)
     st.markdown('<div class="page-subtitle">Designate a primary human administrator for unified oversight and master control</div>', unsafe_allow_html=True)
 
