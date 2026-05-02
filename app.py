@@ -562,50 +562,41 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
-def format_time_ago(iso_str):
+def format_date(iso_str):
+    """Format ISO timestamp into a human-readable absolute date."""
     try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
+        dt = parse_iso(iso_str)
+        if isinstance(dt, datetime):
+            return dt.strftime("%b %d, %Y, %H:%M")
+        return dt # Already escaped by parse_iso on failure
+    except:
+        return html.escape(str(iso_str or "N/A"))
 
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+def format_time_ago(iso_str):
+    """Format ISO timestamp into a human-readable relative time string."""
+    try:
+        dt = parse_iso(iso_str)
+        if not isinstance(dt, datetime):
+            return dt # Already escaped by parse_iso on failure
 
         diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
+        seconds = int(diff.total_seconds())
+
+        if seconds < 0:
             return "Just now"
-        if diff.days > 0:
+        if seconds < 60:
+            return f"{seconds}s ago"
+        if seconds < 3600:
+            return f"{seconds // 60}m ago"
+        if seconds < 86400:
+            return f"{seconds // 3600}h ago"
+        if diff.days < 30:
             return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
+        if diff.days < 365:
+            return f"{diff.days // 30}mo ago"
+        return f"{diff.days // 365}y ago"
     except:
-        return html.escape(str(iso_str or ""))
-
-    now = datetime.now(timezone.utc)
-    diff = now - dt
-    seconds = int(diff.total_seconds())
-
-    if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
-    return f"{diff.days // 365}y ago"
+        return html.escape(str(iso_str or "N/A"))
 
 
 with st.sidebar:
