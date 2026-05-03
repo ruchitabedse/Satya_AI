@@ -2,9 +2,12 @@ import os
 import json
 import fcntl
 import logging
+import copy
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
+
+_tasks_cache: Dict[str, Dict[str, Any]] = {}
 
 SATYA_DIR = "satya_data"
 TASKS_DIR = os.path.join(SATYA_DIR, "tasks")
@@ -32,6 +35,8 @@ def save_json(filepath: str, data: Any) -> bool:
 
                 # Atomic rename
                 os.rename(tmp_filepath, filepath)
+                # Invalidate cache on write
+                _tasks_cache.pop(filepath, None)
                 return True
             finally:
                 # Release lock
@@ -89,16 +94,37 @@ def get_task_path(task_id: str) -> str:
 def list_tasks() -> List[Dict[str, Any]]:
     if not os.path.exists(TASKS_DIR):
         return []
-    tasks = []
-    for f in os.listdir(TASKS_DIR):
-        if f.endswith('.json'):
-            tasks.append(load_json(os.path.join(TASKS_DIR, f)))
-    return tasks
+
+    tasks_data = []
+    # Use scandir for efficient file iteration and metadata retrieval
+    with os.scandir(TASKS_DIR) as it:
+        for entry in it:
+            if entry.is_file() and entry.name.endswith('.json'):
+                filepath = entry.path
+                try:
+                    mtime = entry.stat().st_mtime
+                    # ⚡ Bolt Optimization: Only load if not cached or file modified
+                    cached = _tasks_cache.get(filepath)
+                    if cached and cached.get("mtime") == mtime:
+                        tasks_data.append(cached["data"])
+                    else:
+                        task_data = load_json(filepath)
+                        _tasks_cache[filepath] = {"data": task_data, "mtime": mtime}
+                        tasks_data.append(task_data)
+                except Exception as e:
+                    logger.error(f"Error reading task file {filepath}: {e}")
+                    # Fallback to load_json if stat fails
+                    tasks_data.append(load_json(filepath))
+
+    # Return a deepcopy to prevent callers from accidentally mutating the cache
+    return copy.deepcopy(tasks_data)
 
 def delete_task_file(task_id: str) -> bool:
     filepath = get_task_path(task_id)
     if os.path.exists(filepath):
         os.remove(filepath)
+        # Invalidate cache on delete
+        _tasks_cache.pop(filepath, None)
         return True
     return False
 
