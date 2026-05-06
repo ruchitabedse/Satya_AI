@@ -32,3 +32,6 @@ venv/
 satya_data/
 verification/
 *.log
+node_modules/
+package.json
+pnpm-lock.yaml
