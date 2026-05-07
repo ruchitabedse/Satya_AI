@@ -562,31 +562,17 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
+def format_date(iso_str):
+    """Convert ISO string to absolute human-readable date."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return dt.strftime("%b %d, %Y, %H:%M")
+    return str(dt)
+
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
+    """Return a relative time string (e.g., '2m ago', '3d ago')."""
+    dt = parse_iso(iso_str)
+    if not isinstance(dt, datetime):
         return html.escape(str(iso_str or ""))
 
     now = datetime.now(timezone.utc)
@@ -629,7 +615,7 @@ with st.sidebar:
 
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
+        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner Guide", "SDK Docs"],
         label_visibility="collapsed"
     )
 
@@ -773,7 +759,7 @@ if page == "Dashboard":
     with c1:
         st.markdown(f"""
         <div class="metric-card">
-            <div class="metric-icon">&#128202;</div>
+            <div class="metric-icon"><span role="img" aria-label="Chart">📊</span></div>
             <div class="metric-value" style="color: var(--primary-light);">{stats['total']}</div>
             <div class="metric-label">Total Tasks</div>
         </div>
@@ -782,7 +768,7 @@ if page == "Dashboard":
     with c2:
         st.markdown(f"""
         <div class="metric-card">
-            <div class="metric-icon">&#128204;</div>
+            <div class="metric-icon"><span role="img" aria-label="Pushpin">📌</span></div>
             <div class="metric-value" style="color: var(--info);">{stats['queued']}</div>
             <div class="metric-label">To Do</div>
         </div>
@@ -791,7 +777,7 @@ if page == "Dashboard":
     with c3:
         st.markdown(f"""
         <div class="metric-card">
-            <div class="metric-icon">&#9889;</div>
+            <div class="metric-icon"><span role="img" aria-label="Bolt">⚡</span></div>
             <div class="metric-value" style="color: var(--warning);">{stats['in_progress']}</div>
             <div class="metric-label">In Progress</div>
         </div>
@@ -800,7 +786,7 @@ if page == "Dashboard":
     with c4:
         st.markdown(f"""
         <div class="metric-card">
-            <div class="metric-icon">&#9989;</div>
+            <div class="metric-icon"><span role="img" aria-label="Checkmark">✅</span></div>
             <div class="metric-value" style="color: var(--success);">{stats['done']}</div>
             <div class="metric-label">Completed</div>
         </div>
@@ -846,16 +832,16 @@ if page == "Dashboard":
                         {get_priority_badge(priority)}
                     </div>
                     <div class="task-meta">
-                        {html.escape(task.get('assignee', 'Unassigned'))} &middot;
+                        <span role="img" aria-label="Assignee">👤</span> {html.escape(task.get('assignee', 'Unassigned'))} &middot;
                         {html.escape(task.get('status', 'To Do'))} &middot;
-                        {format_time_ago(task.get('updated_at', ''))}
+                        <span role="img" aria-label="Clock">🕒</span> {format_time_ago(task.get('updated_at', ''))}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
         else:
             st.markdown("""
             <div class="empty-state">
-                <div class="empty-state-icon">&#128203;</div>
+                <div class="empty-state-icon"><span role="img" aria-label="Clipboard">📋</span></div>
                 <div class="empty-state-text">No tasks yet. Create your first task!</div>
             </div>
             """, unsafe_allow_html=True)
@@ -1002,7 +988,7 @@ elif page == "Task Board":
             if not tasks_by_status[status]:
                 st.markdown("""
                 <div class="empty-state" style="padding: 2rem 1rem;">
-                    <div style="font-size: 2rem; opacity: 0.3;">&#128466;</div>
+                    <div style="font-size: 2rem; opacity: 0.3;"><span role="img" aria-label="Empty folder">📂</span></div>
                     <div style="font-size: 0.85rem; color: var(--text-secondary);">No tasks</div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -1021,8 +1007,8 @@ elif page == "Task Board":
                     </div>
                     <div class="task-meta">
                         <span title="Task ID" style="font-family: monospace; background: var(--border); padding: 1px 4px; border-radius: 4px; font-size: 0.7rem;">{html.escape(task.get('id', ''))}</span> &middot;
-                        &#128100; {html.escape(task.get('assignee', 'Unassigned'))} &middot;
-                        &#128197; {format_date(task.get('created_at', ''))}
+                        <span role="img" aria-label="Assignee">👤</span> {html.escape(task.get('assignee', 'Unassigned'))} &middot;
+                        <span role="img" aria-label="Calendar">📅</span> {format_date(task.get('created_at', ''))}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -1138,7 +1124,7 @@ elif page == "Truth Source":
     else:
         st.markdown("""
         <div class="empty-state">
-            <div class="empty-state-icon">&#128218;</div>
+            <div class="empty-state-icon"><span role="img" aria-label="Books">📚</span></div>
             <div class="empty-state-text">No knowledge sources yet.</div>
             <div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.5rem;">
                 Add your first source by scraping a URL above.
@@ -1155,7 +1141,7 @@ elif page == "Agent Logs":
     if not os.path.exists(storage.AGENTS_DIR):
         st.markdown("""
         <div class="empty-state">
-            <div class="empty-state-icon">&#128373;</div>
+            <div class="empty-state-icon"><span role="img" aria-label="Detective">🕵️</span></div>
             <div class="empty-state-text">No agent logs directory found.</div>
         </div>
         """, unsafe_allow_html=True)
@@ -1204,7 +1190,7 @@ elif page == "Agent Logs":
         else:
             st.markdown("""
             <div class="empty-state">
-                <div class="empty-state-icon">&#128373;</div>
+                <div class="empty-state-icon"><span role="img" aria-label="Detective">🕵️</span></div>
                 <div class="empty-state-text">No log files found.</div>
                 <div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.5rem;">
                     Agent logs will appear here when agents start sessions using the SDK.
@@ -1214,7 +1200,7 @@ elif page == "Agent Logs":
 
 
 # ─── MAIN OWNER PAGE ─────────────────────────────────────
-elif page == "Main Owner":
+elif page == "Main Owner Guide":
     st.markdown('<div class="hero-header">Main Owner Setup</div>', unsafe_allow_html=True)
     st.markdown('<div class="page-subtitle">Designate a primary human administrator for unified oversight and master control</div>', unsafe_allow_html=True)
 
