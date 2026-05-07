@@ -2,6 +2,7 @@ import os
 import json
 import fcntl
 import logging
+import copy
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -10,6 +11,10 @@ SATYA_DIR = "satya_data"
 TASKS_DIR = os.path.join(SATYA_DIR, "tasks")
 TRUTH_DIR = os.path.join(SATYA_DIR, "truth")
 AGENTS_DIR = os.path.join(SATYA_DIR, "agents")
+
+# In-memory cache for task data to avoid redundant disk I/O.
+# Key: absolute filepath, Value: {"mtime": float, "data": Dict}
+_tasks_cache: Dict[str, Dict[str, Any]] = {}
 
 def ensure_satya_dirs() -> None:
     os.makedirs(TASKS_DIR, exist_ok=True)
@@ -32,6 +37,8 @@ def save_json(filepath: str, data: Any) -> bool:
 
                 # Atomic rename
                 os.rename(tmp_filepath, filepath)
+                # Invalidate cache on successful save
+                _tasks_cache.pop(os.path.abspath(filepath), None)
                 return True
             finally:
                 # Release lock
@@ -59,7 +66,12 @@ def load_json(filepath: str) -> Dict[str, Any]:
             fcntl.flock(lock_f, fcntl.LOCK_SH)
             try:
                 with open(filepath, 'r') as f:
-                    return json.load(f)
+                    data = json.load(f)
+                    # Update cache with loaded data and current mtime
+                    abs_path = os.path.abspath(filepath)
+                    mtime = os.path.getmtime(filepath)
+                    _tasks_cache[abs_path] = {"mtime": mtime, "data": data}
+                    return data
             finally:
                 fcntl.flock(lock_f, fcntl.LOCK_UN)
     except Exception as e:
@@ -90,15 +102,28 @@ def list_tasks() -> List[Dict[str, Any]]:
     if not os.path.exists(TASKS_DIR):
         return []
     tasks = []
-    for f in os.listdir(TASKS_DIR):
-        if f.endswith('.json'):
-            tasks.append(load_json(os.path.join(TASKS_DIR, f)))
+    # Use os.scandir for efficient mtime retrieval during directory traversal
+    with os.scandir(TASKS_DIR) as it:
+        for entry in it:
+            if entry.is_file() and entry.name.endswith('.json'):
+                abs_path = os.path.abspath(entry.path)
+                mtime = entry.stat().st_mtime
+
+                cached = _tasks_cache.get(abs_path)
+                if cached and cached["mtime"] == mtime:
+                    # Return deep copy to prevent accidental mutation of cache
+                    tasks.append(copy.deepcopy(cached["data"]))
+                else:
+                    # Cache miss or stale entry: load from disk
+                    tasks.append(load_json(entry.path))
     return tasks
 
 def delete_task_file(task_id: str) -> bool:
     filepath = get_task_path(task_id)
     if os.path.exists(filepath):
         os.remove(filepath)
+        # Invalidate cache
+        _tasks_cache.pop(os.path.abspath(filepath), None)
         return True
     return False
 
