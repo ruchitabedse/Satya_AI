@@ -545,7 +545,7 @@ def get_priority_class(priority):
     return f"priority-{html.escape((priority or 'medium').lower())}"
 
 def parse_iso(iso_str):
-    """Robust ISO parser that handles Z and ensures timezone awareness."""
+    """Robust ISO parser that handles Z and ensures timezone awareness. Returns datetime or None."""
     if not iso_str:
         return None
     try:
@@ -560,37 +560,22 @@ def parse_iso(iso_str):
             dt = dt.replace(tzinfo=timezone.utc)
         return dt
     except:
+        return None
+
+def format_date(iso_str):
+    """Formats ISO string to human readable date: Oct 27, 2023, 10:00 AM"""
+    dt = parse_iso(iso_str)
+    if not dt or not isinstance(dt, datetime):
         return html.escape(str(iso_str or "N/A"))
+    return dt.strftime("%b %d, %Y, %I:%M %p")
 
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
+    """Returns relative time string (e.g. '2m ago')."""
+    dt = parse_iso(iso_str)
+    if not dt or not isinstance(dt, datetime):
         return html.escape(str(iso_str or ""))
 
-    now = datetime.now(timezone.utc)
-    diff = now - dt
+    diff = datetime.now(timezone.utc) - dt
     seconds = int(diff.total_seconds())
 
     if seconds < 0:
@@ -629,7 +614,8 @@ with st.sidebar:
 
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
+        nav_options,
+        index=default_index,
         label_visibility="collapsed"
     )
 
@@ -846,9 +832,9 @@ if page == "Dashboard":
                         {get_priority_badge(priority)}
                     </div>
                     <div class="task-meta">
-                        {html.escape(task.get('assignee', 'Unassigned'))} &middot;
-                        {html.escape(task.get('status', 'To Do'))} &middot;
-                        {format_time_ago(task.get('updated_at', ''))}
+                        <span role="img" aria-label="Assignee">👤</span> {html.escape(task.get('assignee', 'Unassigned'))} &middot;
+                        <span role="img" aria-label="Status">⚡</span> {html.escape(task.get('status', 'To Do'))} &middot;
+                        <span role="img" aria-label="Last Updated">🕒</span> {format_time_ago(task.get('updated_at', ''))}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -1020,9 +1006,9 @@ elif page == "Task Board":
                         {html.escape(task.get('description', '')[:80])}{'...' if len(task.get('description', '')) > 80 else ''}
                     </div>
                     <div class="task-meta">
-                        <span title="Task ID" style="font-family: monospace; background: var(--border); padding: 1px 4px; border-radius: 4px; font-size: 0.7rem;">{html.escape(task.get('id', ''))}</span> &middot;
-                        &#128100; {html.escape(task.get('assignee', 'Unassigned'))} &middot;
-                        &#128197; {format_date(task.get('created_at', ''))}
+                        <span title="Task ID" role="img" aria-label="Task ID" style="font-family: monospace; background: var(--border); padding: 1px 4px; border-radius: 4px; font-size: 0.7rem;">{html.escape(task.get('id', ''))}</span> &middot;
+                        <span role="img" aria-label="Assignee">👤</span> {html.escape(task.get('assignee', 'Unassigned'))} &middot;
+                        <span role="img" aria-label="Created Date">🗓️</span> {format_date(task.get('created_at', ''))}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -1214,7 +1200,7 @@ elif page == "Agent Logs":
 
 
 # ─── MAIN OWNER PAGE ─────────────────────────────────────
-elif page == "Main Owner":
+elif page == "Main Owner Guide":
     st.markdown('<div class="hero-header">Main Owner Setup</div>', unsafe_allow_html=True)
     st.markdown('<div class="page-subtitle">Designate a primary human administrator for unified oversight and master control</div>', unsafe_allow_html=True)
 
