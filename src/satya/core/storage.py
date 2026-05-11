@@ -6,6 +6,10 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
+# Global cache to reduce disk I/O for task listing/loading
+# Format: { absolute_filepath: {"data": dict, "mtime": float} }
+_tasks_cache: Dict[str, Dict[str, Any]] = {}
+
 SATYA_DIR = "satya_data"
 TASKS_DIR = os.path.join(SATYA_DIR, "tasks")
 TRUTH_DIR = os.path.join(SATYA_DIR, "truth")
@@ -19,6 +23,7 @@ def ensure_satya_dirs() -> None:
 def save_json(filepath: str, data: Any) -> bool:
     tmp_filepath = filepath + ".tmp"
     lock_filepath = filepath + ".lock"
+    abs_path = os.path.abspath(filepath)
 
     try:
         # Create a separate lock file
@@ -32,6 +37,15 @@ def save_json(filepath: str, data: Any) -> bool:
 
                 # Atomic rename
                 os.rename(tmp_filepath, filepath)
+
+                # Update cache after successful write
+                try:
+                    mtime = os.path.getmtime(filepath)
+                    _tasks_cache[abs_path] = {"data": data, "mtime": mtime}
+                except Exception:
+                    # If we can't get mtime for some reason, just clear the cache entry
+                    _tasks_cache.pop(abs_path, None)
+
                 return True
             finally:
                 # Release lock
@@ -50,6 +64,14 @@ def load_json(filepath: str) -> Dict[str, Any]:
     if not os.path.exists(filepath):
         return {}
 
+    abs_path = os.path.abspath(filepath)
+    try:
+        mtime = os.path.getmtime(filepath)
+        if abs_path in _tasks_cache and _tasks_cache[abs_path]["mtime"] == mtime:
+            return _tasks_cache[abs_path]["data"]
+    except Exception:
+        pass
+
     lock_filepath = filepath + ".lock"
 
     try:
@@ -59,7 +81,14 @@ def load_json(filepath: str) -> Dict[str, Any]:
             fcntl.flock(lock_f, fcntl.LOCK_SH)
             try:
                 with open(filepath, 'r') as f:
-                    return json.load(f)
+                    data = json.load(f)
+                    # Update cache
+                    try:
+                        mtime = os.path.getmtime(filepath)
+                        _tasks_cache[abs_path] = {"data": data, "mtime": mtime}
+                    except Exception:
+                        pass
+                    return data
             finally:
                 fcntl.flock(lock_f, fcntl.LOCK_UN)
     except Exception as e:
@@ -90,15 +119,40 @@ def list_tasks() -> List[Dict[str, Any]]:
     if not os.path.exists(TASKS_DIR):
         return []
     tasks = []
-    for f in os.listdir(TASKS_DIR):
-        if f.endswith('.json'):
-            tasks.append(load_json(os.path.join(TASKS_DIR, f)))
+    current_paths = set()
+
+    # ⚡ Bolt Optimization: Use os.scandir for a single-pass metadata + filename retrieval
+    # and leverage the in-memory cache to avoid redundant disk reads/JSON parsing.
+    with os.scandir(TASKS_DIR) as it:
+        for entry in it:
+            if entry.is_file() and entry.name.endswith('.json'):
+                filepath = entry.path
+                abs_path = os.path.abspath(filepath)
+                current_paths.add(abs_path)
+
+                try:
+                    mtime = entry.stat().st_mtime
+                    if abs_path in _tasks_cache and _tasks_cache[abs_path]["mtime"] == mtime:
+                        tasks.append(_tasks_cache[abs_path]["data"])
+                    else:
+                        # Fallback to load_json which will update the cache
+                        tasks.append(load_json(filepath))
+                except Exception:
+                    tasks.append(load_json(filepath))
+
+    # Prune stale entries from cache
+    for cached_path in list(_tasks_cache.keys()):
+        if cached_path.startswith(os.path.abspath(TASKS_DIR)) and cached_path not in current_paths:
+            _tasks_cache.pop(cached_path, None)
+
     return tasks
 
 def delete_task_file(task_id: str) -> bool:
     filepath = get_task_path(task_id)
+    abs_path = os.path.abspath(filepath)
     if os.path.exists(filepath):
         os.remove(filepath)
+        _tasks_cache.pop(abs_path, None)
         return True
     return False
 
