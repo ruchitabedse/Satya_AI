@@ -550,10 +550,13 @@ def parse_iso(iso_str):
         return None
     try:
         # Handle cases like '2023-10-27T10:00:00+00:00Z'
-        if iso_str.endswith('Z'):
-            clean_iso = iso_str.replace('Z', '+00:00')
-        else:
-            clean_iso = iso_str
+        clean_iso = iso_str
+        if clean_iso.endswith('Z'):
+            # If it already has an offset (like +00:00Z), just strip the Z
+            if '+' in clean_iso or '-' in clean_iso.split('T')[-1]:
+                clean_iso = clean_iso[:-1]
+            else:
+                clean_iso = clean_iso.replace('Z', '+00:00')
 
         dt = datetime.fromisoformat(clean_iso)
         if dt.tzinfo is None:
@@ -561,6 +564,13 @@ def parse_iso(iso_str):
         return dt
     except:
         return html.escape(str(iso_str or "N/A"))
+
+def format_date(iso_str):
+    """Helper to format ISO string to a human-readable date."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return dt.strftime("%b %d, %Y %H:%M")
+    return str(dt)
 
 def format_time_ago(iso_str):
     try:
