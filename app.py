@@ -545,67 +545,26 @@ def get_priority_class(priority):
     return f"priority-{html.escape((priority or 'medium').lower())}"
 
 def parse_iso(iso_str):
-    """Robust ISO parser that handles Z and ensures timezone awareness."""
-    if not iso_str:
-        return None
+    if not iso_str: return None
     try:
-        # Handle cases like '2023-10-27T10:00:00+00:00Z'
-        if iso_str.endswith('Z'):
-            clean_iso = iso_str.replace('Z', '+00:00')
-        else:
-            clean_iso = iso_str
+        clean = iso_str.replace('Z', '+00:00') if iso_str.endswith('Z') else iso_str
+        dt = datetime.fromisoformat(clean)
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+    except: return None
 
-        dt = datetime.fromisoformat(clean_iso)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt
-    except:
-        return html.escape(str(iso_str or "N/A"))
+def format_date(iso_str):
+    dt = parse_iso(iso_str)
+    return html.escape(dt.strftime("%b %d, %Y %H:%M")) if dt else html.escape(str(iso_str or "N/A"))
 
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
-        return html.escape(str(iso_str or ""))
-
-    now = datetime.now(timezone.utc)
-    diff = now - dt
-    seconds = int(diff.total_seconds())
-
-    if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
-    return f"{diff.days // 365}y ago"
+    dt = parse_iso(iso_str)
+    if not dt: return html.escape(str(iso_str or ""))
+    diff = datetime.now(timezone.utc) - dt
+    s = int(diff.total_seconds())
+    if s < 60: return "Just now"
+    if s < 3600: return f"{s // 60}m ago"
+    if s < 86400: return f"{s // 3600}h ago"
+    return f"{diff.days}d ago" if diff.days < 30 else f"{diff.days // 30}mo ago"
 
 
 with st.sidebar:
@@ -770,41 +729,10 @@ if page == "Dashboard":
 
     c1, c2, c3, c4 = st.columns(4)
 
-    with c1:
-        st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-icon">&#128202;</div>
-            <div class="metric-value" style="color: var(--primary-light);">{stats['total']}</div>
-            <div class="metric-label">Total Tasks</div>
-        </div>
-        """, unsafe_allow_html=True)
-
-    with c2:
-        st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-icon">&#128204;</div>
-            <div class="metric-value" style="color: var(--info);">{stats['queued']}</div>
-            <div class="metric-label">To Do</div>
-        </div>
-        """, unsafe_allow_html=True)
-
-    with c3:
-        st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-icon">&#9889;</div>
-            <div class="metric-value" style="color: var(--warning);">{stats['in_progress']}</div>
-            <div class="metric-label">In Progress</div>
-        </div>
-        """, unsafe_allow_html=True)
-
-    with c4:
-        st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-icon">&#9989;</div>
-            <div class="metric-value" style="color: var(--success);">{stats['done']}</div>
-            <div class="metric-label">Completed</div>
-        </div>
-        """, unsafe_allow_html=True)
+    with c1: st.markdown(f'<div class="metric-card" role="status" aria-label="Total tasks"><div class="metric-icon" aria-hidden="true">&#128202;</div><div class="metric-value" style="color: var(--primary-light);">{stats["total"]}</div><div class="metric-label">Total Tasks</div></div>', unsafe_allow_html=True)
+    with c2: st.markdown(f'<div class="metric-card" role="status" aria-label="Tasks to do"><div class="metric-icon" aria-hidden="true">&#128204;</div><div class="metric-value" style="color: var(--info);">{stats["queued"]}</div><div class="metric-label">To Do</div></div>', unsafe_allow_html=True)
+    with c3: st.markdown(f'<div class="metric-card" role="status" aria-label="Tasks in progress"><div class="metric-icon" aria-hidden="true">&#9889;</div><div class="metric-value" style="color: var(--warning);">{stats["in_progress"]}</div><div class="metric-label">In Progress</div></div>', unsafe_allow_html=True)
+    with c4: st.markdown(f'<div class="metric-card" role="status" aria-label="Completed tasks"><div class="metric-icon" aria-hidden="true">&#9989;</div><div class="metric-value" style="color: var(--success);">{stats["done"]}</div><div class="metric-label">Completed</div></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
 
@@ -838,20 +766,8 @@ if page == "Dashboard":
 
         if sorted_tasks:
             for task in sorted_tasks:
-                priority = task.get("priority", "Medium")
-                st.markdown(f"""
-                <div class="task-card {get_priority_class(priority)}">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <div class="task-title">{html.escape(task.get('title', 'Untitled'))}</div>
-                        {get_priority_badge(priority)}
-                    </div>
-                    <div class="task-meta">
-                        {html.escape(task.get('assignee', 'Unassigned'))} &middot;
-                        {html.escape(task.get('status', 'To Do'))} &middot;
-                        {format_time_ago(task.get('updated_at', ''))}
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+                p = task.get("priority", "Medium")
+                st.markdown(f'<div class="task-card {get_priority_class(p)}" role="article" aria-label="Task: {html.escape(task.get("title", "Untitled"))}"><div style="display: flex; justify-content: space-between; align-items: center;"><div class="task-title">{html.escape(task.get("title", "Untitled"))}</div>{get_priority_badge(p)}</div><div class="task-meta"><span aria-label="Assignee">{html.escape(task.get("assignee", "Unassigned"))}</span> &middot; <span aria-label="Status">{html.escape(task.get("status", "To Do"))}</span> &middot; <span aria-label="Updated time">{format_time_ago(task.get("updated_at", ""))}</span></div></div>', unsafe_allow_html=True)
         else:
             st.markdown("""
             <div class="empty-state">
@@ -1008,24 +924,8 @@ elif page == "Task Board":
                 """, unsafe_allow_html=True)
 
             for task in tasks_by_status[status]:
-                priority = task.get("priority", "Medium")
-
-                st.markdown(f"""
-                <div class="task-card {get_priority_class(priority)}">
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                        <div class="task-title">{html.escape(task.get('title', 'Untitled'))}</div>
-                        {get_priority_badge(priority)}
-                    </div>
-                    <div style="font-size: 0.82rem; color: var(--text-secondary); margin: 0.3rem 0;">
-                        {html.escape(task.get('description', '')[:80])}{'...' if len(task.get('description', '')) > 80 else ''}
-                    </div>
-                    <div class="task-meta">
-                        <span title="Task ID" style="font-family: monospace; background: var(--border); padding: 1px 4px; border-radius: 4px; font-size: 0.7rem;">{html.escape(task.get('id', ''))}</span> &middot;
-                        &#128100; {html.escape(task.get('assignee', 'Unassigned'))} &middot;
-                        &#128197; {format_date(task.get('created_at', ''))}
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+                p = task.get("priority", "Medium")
+                st.markdown(f'<div class="task-card {get_priority_class(p)}" role="article" aria-label="Task: {html.escape(task.get("title", "Untitled"))}"><div style="display: flex; justify-content: space-between; align-items: flex-start;"><div class="task-title">{html.escape(task.get("title", "Untitled"))}</div>{get_priority_badge(p)}</div><div style="font-size: 0.82rem; color: var(--text-secondary); margin: 0.3rem 0;">{html.escape(task.get("description", "")[:80])}</div><div class="task-meta"><span title="Task ID" aria-label="Task ID" style="font-family: monospace; background: var(--border); padding: 1px 4px; border-radius: 4px; font-size: 0.7rem;">{html.escape(task.get("id", ""))}</span> &middot; <span aria-label="Assignee">&#128100; {html.escape(task.get("assignee", "Unassigned"))}</span> &middot; <span aria-label="Created date">&#128197; {format_date(task.get("created_at", ""))}</span></div></div>', unsafe_allow_html=True)
 
                 btn_cols = st.columns(3)
 
