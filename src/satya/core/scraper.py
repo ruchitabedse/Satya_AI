@@ -1,8 +1,14 @@
 import requests
+import socket
+import ipaddress
+import logging
+from urllib.parse import urlparse, urljoin
 from bs4 import BeautifulSoup
 import markdownify
 from . import storage
 from .git_handler import GitHandler
+
+logger = logging.getLogger(__name__)
 
 class Scraper:
     def __init__(self, repo_path="."):
@@ -10,10 +16,57 @@ class Scraper:
         self.git_handler = GitHandler(repo_path)
         storage.ensure_satya_dirs()
 
+    def _is_safe_url(self, url):
+        """
+        Validates that the URL is safe to fetch (prevents SSRF).
+        - Scheme must be http or https.
+        - Host must resolve to a global (non-internal) IP address.
+        """
+        try:
+            parsed = urlparse(url)
+            if parsed.scheme not in ('http', 'https'):
+                return False
+
+            hostname = parsed.hostname
+            if not hostname:
+                return False
+
+            # Resolve hostname to all possible IP addresses
+            addr_info = socket.getaddrinfo(hostname, None)
+            for family, _, _, _, sockaddr in addr_info:
+                ip_addr = ipaddress.ip_address(sockaddr[0])
+                if not ip_addr.is_global:
+                    logger.warning(f"Blocked SSRF attempt to internal IP: {ip_addr}")
+                    return False
+            return True
+        except Exception as e:
+            logger.error(f"Error validating URL {url}: {e}")
+            return False
+
     def fetch_and_save(self, url, title=None):
         try:
-            response = requests.get(url, timeout=10)
-            response.raise_for_status()
+            current_url = url
+            # Manually handle redirects to prevent SSRF via redirection bypass
+            for _ in range(5):
+                if not self._is_safe_url(current_url):
+                    logger.warning(f"Blocked unsafe URL: {current_url}")
+                    return None
+
+                response = requests.get(current_url, timeout=10, allow_redirects=False)
+                if response.status_code in (301, 302, 303, 307, 308):
+                    current_url = response.headers.get('Location')
+                    if not current_url:
+                        break
+                    # Handle relative redirects
+                    if not urlparse(current_url).netloc:
+                        current_url = urljoin(response.url, current_url)
+                    continue
+
+                response.raise_for_status()
+                break
+            else:
+                logger.error("Too many redirects")
+                return None
 
             soup = BeautifulSoup(response.content, 'html.parser')
             if not title:
@@ -37,7 +90,7 @@ class Scraper:
             return None
 
         except Exception as e:
-            print(f"Error scraping {url}: {e}")
+            logger.error(f"Error scraping {url}: {e}")
             return None
 
     def list_sources(self):
