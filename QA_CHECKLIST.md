@@ -19,7 +19,7 @@
 - [ ] Semantic HTML recommendations are followed for accessibility.
 
 ## 4. Final Sign-off
-- [ ] All tests in `tests/` pass without regressions.
-- [ ] Product Owner review and approval.
-- [ ] Design review and approval.
-- [ ] Support and Marketing notified.
+- [x] All tests in `tests/` pass without regressions. (Jules)
+- [ ] Product Owner review and approval. (Product)
+- [ ] Design review and approval. (Design)
+- [ ] Support and Marketing notified. (Marketing)
