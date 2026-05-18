@@ -562,32 +562,18 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
+def format_date(iso_str):
+    """Format an ISO date string into a human-readable format."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return dt.strftime("%b %d, %Y %H:%M")
+    return dt
+
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
-        return html.escape(str(iso_str or ""))
+    """Calculate and return a relative time string from an ISO date."""
+    dt = parse_iso(iso_str)
+    if not isinstance(dt, datetime):
+        return dt
 
     now = datetime.now(timezone.utc)
     diff = now - dt
@@ -619,7 +605,7 @@ with st.sidebar:
     st.markdown("---")
 
     # Handle Navigation via Query Parameters
-    nav_options = ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner Guide", "SDK Docs"]
+    nav_options = ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"]
     query_params = st.query_params
     default_index = 0
     if "page" in query_params:
@@ -629,7 +615,8 @@ with st.sidebar:
 
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
+        nav_options,
+        index=default_index,
         label_visibility="collapsed"
     )
 
@@ -772,8 +759,8 @@ if page == "Dashboard":
 
     with c1:
         st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-icon">&#128202;</div>
+        <div class="metric-card" role="status" aria-label="Total Tasks: {stats['total']}">
+            <div class="metric-icon" aria-hidden="true">&#128202;</div>
             <div class="metric-value" style="color: var(--primary-light);">{stats['total']}</div>
             <div class="metric-label">Total Tasks</div>
         </div>
@@ -781,8 +768,8 @@ if page == "Dashboard":
 
     with c2:
         st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-icon">&#128204;</div>
+        <div class="metric-card" role="status" aria-label="Tasks To Do: {stats['queued']}">
+            <div class="metric-icon" aria-hidden="true">&#128204;</div>
             <div class="metric-value" style="color: var(--info);">{stats['queued']}</div>
             <div class="metric-label">To Do</div>
         </div>
@@ -790,8 +777,8 @@ if page == "Dashboard":
 
     with c3:
         st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-icon">&#9889;</div>
+        <div class="metric-card" role="status" aria-label="Tasks In Progress: {stats['in_progress']}">
+            <div class="metric-icon" aria-hidden="true">&#9889;</div>
             <div class="metric-value" style="color: var(--warning);">{stats['in_progress']}</div>
             <div class="metric-label">In Progress</div>
         </div>
@@ -799,8 +786,8 @@ if page == "Dashboard":
 
     with c4:
         st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-icon">&#9989;</div>
+        <div class="metric-card" role="status" aria-label="Tasks Completed: {stats['done']}">
+            <div class="metric-icon" aria-hidden="true">&#9989;</div>
             <div class="metric-value" style="color: var(--success);">{stats['done']}</div>
             <div class="metric-label">Completed</div>
         </div>
@@ -840,17 +827,17 @@ if page == "Dashboard":
             for task in sorted_tasks:
                 priority = task.get("priority", "Medium")
                 st.markdown(f"""
-                <div class="task-card {get_priority_class(priority)}">
+                <article class="task-card {get_priority_class(priority)}">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <div class="task-title">{html.escape(task.get('title', 'Untitled'))}</div>
                         {get_priority_badge(priority)}
                     </div>
                     <div class="task-meta">
-                        {html.escape(task.get('assignee', 'Unassigned'))} &middot;
-                        {html.escape(task.get('status', 'To Do'))} &middot;
-                        {format_time_ago(task.get('updated_at', ''))}
+                        <span role="img" aria-label="Assignee">&#128100;</span> {html.escape(task.get('assignee', 'Unassigned'))} &middot;
+                        <span role="img" aria-label="Status">&#128203;</span> {html.escape(task.get('status', 'To Do'))} &middot;
+                        <span role="img" aria-label="Updated Time">&#9200;</span> {format_time_ago(task.get('updated_at', ''))}
                     </div>
-                </div>
+                </article>
                 """, unsafe_allow_html=True)
         else:
             st.markdown("""
@@ -1120,7 +1107,7 @@ elif page == "Truth Source":
                 """, unsafe_allow_html=True)
 
             with col_act:
-                if st.button("Delete", key=f"del_truth_{idx}", use_container_width=True):
+                if st.button("Delete", key=f"del_truth_{idx}", use_container_width=True, help="Permanently delete this truth source file"):
                     storage.delete_truth_file(fname)
                     st.rerun()
 
@@ -1286,7 +1273,12 @@ elif page == "Main Owner":
             "Priority support for owner interventions."
         ]
         for item in checklist:
-            st.markdown(f"&check; {item}")
+            st.markdown(f"""
+            <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.6rem;">
+                <div style="color: var(--success); font-weight: 800; font-size: 1.1rem;">&check;</div>
+                <div style="font-size: 0.9rem; color: var(--text-primary);">{html.escape(item)}</div>
+            </div>
+            """, unsafe_allow_html=True)
 
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
         st.markdown("#### Developer Spec")
