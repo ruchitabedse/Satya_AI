@@ -11,6 +11,10 @@ TASKS_DIR = os.path.join(SATYA_DIR, "tasks")
 TRUTH_DIR = os.path.join(SATYA_DIR, "truth")
 AGENTS_DIR = os.path.join(SATYA_DIR, "agents")
 
+# In-memory cache for tasks to avoid redundant disk I/O and JSON parsing
+# Format: { abspath: {"mtime": float, "data": dict} }
+_tasks_cache: Dict[str, Dict[str, Any]] = {}
+
 def ensure_satya_dirs() -> None:
     os.makedirs(TASKS_DIR, exist_ok=True)
     os.makedirs(TRUTH_DIR, exist_ok=True)
@@ -87,12 +91,42 @@ def get_task_path(task_id: str) -> str:
     return os.path.join(TASKS_DIR, f"{safe_task_id}.json")
 
 def list_tasks() -> List[Dict[str, Any]]:
+    """
+    Lists all tasks, utilizing an in-memory cache validated by mtime.
+    Uses os.scandir for efficient directory traversal and stat retrieval.
+    """
     if not os.path.exists(TASKS_DIR):
         return []
+
     tasks = []
-    for f in os.listdir(TASKS_DIR):
-        if f.endswith('.json'):
-            tasks.append(load_json(os.path.join(TASKS_DIR, f)))
+    current_paths = set()
+
+    # ⚡ Bolt Optimization: Use os.scandir to get mtime and name in one syscall.
+    # Hoist abspath to avoid redundant calculations in the loop.
+    base_path = os.path.abspath(TASKS_DIR)
+    with os.scandir(TASKS_DIR) as it:
+        for entry in it:
+            if entry.is_file() and entry.name.endswith('.json'):
+                full_path = os.path.join(base_path, entry.name)
+                current_paths.add(full_path)
+
+                mtime = entry.stat().st_mtime
+
+                # Check cache: if path exists and mtime hasn't changed, use cached data
+                if full_path in _tasks_cache and _tasks_cache[full_path]["mtime"] == mtime:
+                    tasks.append(_tasks_cache[full_path]["data"])
+                else:
+                    # Cache miss or stale: load from disk
+                    data = load_json(entry.path)
+                    if data:
+                        _tasks_cache[full_path] = {"mtime": mtime, "data": data}
+                        tasks.append(data)
+
+    # ⚡ Bolt Optimization: Prune cache of deleted files
+    stale_keys = [path for path in _tasks_cache if path not in current_paths]
+    for path in stale_keys:
+        del _tasks_cache[path]
+
     return tasks
 
 def delete_task_file(task_id: str) -> bool:
