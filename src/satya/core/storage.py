@@ -86,13 +86,50 @@ def get_task_path(task_id: str) -> str:
     safe_task_id = os.path.basename(task_id)
     return os.path.join(TASKS_DIR, f"{safe_task_id}.json")
 
+# Global cache for tasks to avoid redundant disk I/O and JSON parsing
+# Format: {filepath: {"mtime": mtime, "data": data}}
+_tasks_cache: Dict[str, Dict[str, Any]] = {}
+
 def list_tasks() -> List[Dict[str, Any]]:
+    """
+    Lists all tasks, utilizing an in-memory cache with mtime-based validation.
+    ⚡ Bolt Optimization: Uses os.scandir for efficient directory traversal and
+    only reloads files if they have been modified on disk.
+    """
     if not os.path.exists(TASKS_DIR):
         return []
+
+    current_files = set()
     tasks = []
-    for f in os.listdir(TASKS_DIR):
-        if f.endswith('.json'):
-            tasks.append(load_json(os.path.join(TASKS_DIR, f)))
+
+    # Efficiently scan directory for files and their metadata
+    with os.scandir(TASKS_DIR) as it:
+        for entry in it:
+            if entry.is_file() and entry.name.endswith('.json') and not entry.name.endswith('.lock') and not entry.name.endswith('.tmp'):
+                filepath = entry.path
+                current_files.add(filepath)
+
+                try:
+                    mtime = entry.stat().st_mtime
+                except OSError:
+                    continue
+
+                cached = _tasks_cache.get(filepath)
+                if cached and cached["mtime"] == mtime:
+                    # Serve from cache
+                    tasks.append(cached["data"].copy())
+                else:
+                    # Cache miss or file updated: load from disk
+                    data = load_json(filepath)
+                    if data:
+                        _tasks_cache[filepath] = {"mtime": mtime, "data": data}
+                        tasks.append(data.copy())
+
+    # Prune cache of deleted files
+    for filepath in list(_tasks_cache.keys()):
+        if filepath not in current_files:
+            del _tasks_cache[filepath]
+
     return tasks
 
 def delete_task_file(task_id: str) -> bool:
