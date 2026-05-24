@@ -2,7 +2,8 @@ import os
 import json
 import fcntl
 import logging
-from typing import Any, Dict, List, Optional
+import copy
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -86,13 +87,55 @@ def get_task_path(task_id: str) -> str:
     safe_task_id = os.path.basename(task_id)
     return os.path.join(TASKS_DIR, f"{safe_task_id}.json")
 
+_tasks_cache: Dict[str, Tuple[Dict[str, Any], float]] = {}
+
 def list_tasks() -> List[Dict[str, Any]]:
+    """
+    List all tasks with an in-memory cache validated by file modification times.
+    Uses os.scandir for efficient directory traversal and attribute retrieval.
+    """
     if not os.path.exists(TASKS_DIR):
         return []
+
     tasks = []
-    for f in os.listdir(TASKS_DIR):
-        if f.endswith('.json'):
-            tasks.append(load_json(os.path.join(TASKS_DIR, f)))
+    seen_files = set()
+
+    try:
+        # Use scandir to get both filename and entry stats in one go
+        with os.scandir(TASKS_DIR) as entries:
+            for entry in entries:
+                if entry.is_file() and entry.name.endswith('.json'):
+                    path = entry.path
+                    seen_files.add(path)
+
+                    try:
+                        mtime = entry.stat().st_mtime
+
+                        # Check cache: if path exists and mtime matches, use cached version
+                        cached_entry = _tasks_cache.get(path)
+                        if cached_entry:
+                            cached_data, cached_mtime = cached_entry
+                            if cached_mtime == mtime:
+                                tasks.append(copy.deepcopy(cached_data))
+                                continue
+
+                        # Cache miss or stale: load from disk
+                        data = load_json(path)
+                        if data is not None:
+                            _tasks_cache[path] = (data, mtime)
+                            tasks.append(copy.deepcopy(data))
+                    except OSError:
+                        # File might have been deleted between scandir and stat
+                        continue
+    except OSError as e:
+        logger.error(f"Error listing tasks directory: {e}")
+        return []
+
+    # Prune cache: remove entries for files that no longer exist
+    for path in list(_tasks_cache.keys()):
+        if path not in seen_files:
+            del _tasks_cache[path]
+
     return tasks
 
 def delete_task_file(task_id: str) -> bool:
