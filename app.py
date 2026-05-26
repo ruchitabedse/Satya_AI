@@ -544,6 +544,16 @@ def get_priority_badge(priority):
 def get_priority_class(priority):
     return f"priority-{html.escape((priority or 'medium').lower())}"
 
+def format_date(iso_str):
+    """Format an ISO date string for display, safely handling errors."""
+    try:
+        dt = parse_iso(iso_str)
+        if isinstance(dt, datetime):
+            return dt.strftime("%b %d, %Y %H:%M")
+        return html.escape(str(iso_str or "N/A"))
+    except:
+        return html.escape(str(iso_str or "N/A"))
+
 def parse_iso(iso_str):
     """Robust ISO parser that handles Z and ensures timezone awareness."""
     if not iso_str:
