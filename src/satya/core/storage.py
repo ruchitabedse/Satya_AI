@@ -2,9 +2,14 @@ import os
 import json
 import fcntl
 import logging
+import copy
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
+
+# Global cache for tasks to avoid redundant disk I/O
+# Format: { filepath: (task_data, last_mtime) }
+_tasks_cache: Dict[str, tuple] = {}
 
 SATYA_DIR = "satya_data"
 TASKS_DIR = os.path.join(SATYA_DIR, "tasks")
@@ -87,12 +92,56 @@ def get_task_path(task_id: str) -> str:
     return os.path.join(TASKS_DIR, f"{safe_task_id}.json")
 
 def list_tasks() -> List[Dict[str, Any]]:
+    """
+    Lists all tasks, using an mtime-validated in-memory cache.
+    ⚡ Bolt Optimization:
+    Reduces disk I/O by only reloading files that have changed on disk.
+    Uses os.scandir for faster directory traversal.
+    """
     if not os.path.exists(TASKS_DIR):
         return []
+
+    global _tasks_cache
+    current_files = set()
     tasks = []
-    for f in os.listdir(TASKS_DIR):
-        if f.endswith('.json'):
-            tasks.append(load_json(os.path.join(TASKS_DIR, f)))
+
+    try:
+        # Use scandir for better performance (gets mtime without extra stat call on some systems)
+        with os.scandir(TASKS_DIR) as it:
+            for entry in it:
+                if entry.is_file() and entry.name.endswith('.json'):
+                    filepath = entry.path
+                    current_files.add(filepath)
+
+                    try:
+                        mtime = entry.stat().st_mtime
+                    except OSError:
+                        # File might have been deleted between scandir and stat
+                        continue
+
+                    cached_data, cached_mtime = _tasks_cache.get(filepath, (None, -1))
+
+                    if cached_data is None or mtime > cached_mtime:
+                        # Cache miss or file updated
+                        data = load_json(filepath)
+                        if data:
+                            _tasks_cache[filepath] = (data, mtime)
+                            tasks.append(copy.deepcopy(data))
+                    else:
+                        # Cache hit
+                        tasks.append(copy.deepcopy(cached_data))
+
+        # Prune cache for deleted files
+        stale_files = [f for f in _tasks_cache if f not in current_files]
+        for f in stale_files:
+            _tasks_cache.pop(f, None)
+
+    except Exception as e:
+        logger.error(f"Error listing tasks with cache: {e}")
+        # Fallback to non-cached version if something goes wrong
+        return [load_json(os.path.join(TASKS_DIR, f))
+                for f in os.listdir(TASKS_DIR) if f.endswith('.json')]
+
     return tasks
 
 def delete_task_file(task_id: str) -> bool:
