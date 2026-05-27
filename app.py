@@ -544,6 +544,13 @@ def get_priority_badge(priority):
 def get_priority_class(priority):
     return f"priority-{html.escape((priority or 'medium').lower())}"
 
+def format_date(iso_str):
+    """Format ISO date to human readable string."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, str):
+        return dt # Already escaped by parse_iso
+    return dt.strftime("%b %d, %Y %H:%M")
+
 def parse_iso(iso_str):
     """Robust ISO parser that handles Z and ensures timezone awareness."""
     if not iso_str:
@@ -579,33 +586,25 @@ def format_time_ago(iso_str):
         diff = datetime.now(timezone.utc) - dt
         if diff.total_seconds() < 0:
             return "Just now"
+        if diff.days >= 365:
+            return f"{diff.days // 365}y ago"
+        if diff.days >= 30:
+            return f"{diff.days // 30}mo ago"
         if diff.days > 0:
             return f"{diff.days}d ago"
+
         hours = diff.seconds // 3600
         if hours > 0:
             return f"{hours}h ago"
+
         minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
+        if minutes > 0:
+            return f"{minutes}m ago"
+
+        seconds = diff.seconds
+        return f"{seconds}s ago" if seconds > 0 else "Just now"
     except:
         return html.escape(str(iso_str or ""))
-
-    now = datetime.now(timezone.utc)
-    diff = now - dt
-    seconds = int(diff.total_seconds())
-
-    if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
-    return f"{diff.days // 365}y ago"
 
 
 with st.sidebar:
