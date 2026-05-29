@@ -401,6 +401,11 @@ div[data-testid="stExpander"] {{
     box-shadow: 0 12px 24px var(--shadow-color);
 }}
 
+.promo-card:focus-visible {
+    outline: 3px solid var(--primary-light);
+    outline-offset: 4px;
+}
+
 .hero-card {{
     background: linear-gradient(135deg, #6C5CE7 0%, #5A4BD1 100%);
     padding: 2rem;
@@ -562,6 +567,12 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
+def format_date(iso_str):
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return dt.strftime("%b %d, %Y %H:%M")
+    return dt
+
 def format_time_ago(iso_str):
     try:
         # Handle 'Z' suffix and possible double offset in Python 3.11+
@@ -585,27 +596,11 @@ def format_time_ago(iso_str):
         if hours > 0:
             return f"{hours}h ago"
         minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
+        if minutes > 0:
+            return f"{minutes}m ago"
+        return "Just now"
     except:
         return html.escape(str(iso_str or ""))
-
-    now = datetime.now(timezone.utc)
-    diff = now - dt
-    seconds = int(diff.total_seconds())
-
-    if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
-    return f"{diff.days // 365}y ago"
 
 
 with st.sidebar:
@@ -619,7 +614,7 @@ with st.sidebar:
     st.markdown("---")
 
     # Handle Navigation via Query Parameters
-    nav_options = ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner Guide", "SDK Docs"]
+    nav_options = ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"]
     query_params = st.query_params
     default_index = 0
     if "page" in query_params:
@@ -629,7 +624,8 @@ with st.sidebar:
 
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
+        nav_options,
+        index=default_index,
         label_visibility="collapsed"
     )
 
@@ -699,11 +695,11 @@ with st.sidebar:
     mobile_headlines = {"A": "Main Owner", "B": "Lead Mission"}
     mobile_ctas = {"1": "Setup", "2": "Start"}
     st.markdown(f"""
-    <div class="promo-card promo-mobile" style="margin: 0.5rem; padding: 1rem;">
-        <div class="promo-icon" style="font-size: 1.5rem; margin-bottom: 0.5rem;">&#128081;</div>
+    <div class="promo-card promo-mobile" style="margin: 0.5rem; padding: 1rem;" role="region" aria-label="Feature Promo: Main Owner">
+        <div class="promo-icon" style="font-size: 1.5rem; margin-bottom: 0.5rem;" aria-hidden="true">&#128081;</div>
         <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-primary);">{mobile_headlines[headline_variant]}</div>
         <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.8rem;">Establish Mission Authority</div>
-        <a href="?page=Main+Owner+Guide" class="promo-cta" style="padding: 0.3rem 0.8rem; font-size: 0.7rem; display: block;">{mobile_ctas[cta_variant]}</a>
+        <a href="?page=Main+Owner" class="promo-cta" style="padding: 0.3rem 0.8rem; font-size: 0.7rem; display: block;">{mobile_ctas[cta_variant]}</a>
     </div>
     """, unsafe_allow_html=True)
 
@@ -749,11 +745,11 @@ if page == "Dashboard":
 
     # Main Owner Promo Hero Card
     st.markdown("""
-    <div class="promo-card hero-card">
+    <div class="promo-card hero-card" role="region" aria-label="Hero Promo: Master Your AI Fleet">
         <div class="card-headline">Master Your AI Fleet</div>
         <div class="card-body">Designate a Main Owner for unified oversight, master permissions, and central governance across all agent sessions.</div>
         <div>
-            <a href="#" class="card-cta">Start Onboarding</a>
+            <a href="?page=Main+Owner" class="card-cta">Start Onboarding</a>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -772,8 +768,8 @@ if page == "Dashboard":
 
     with c1:
         st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-icon">&#128202;</div>
+        <div class="metric-card" role="status" aria-label="Total Tasks: {stats['total']}">
+            <div class="metric-icon" aria-hidden="true">&#128202;</div>
             <div class="metric-value" style="color: var(--primary-light);">{stats['total']}</div>
             <div class="metric-label">Total Tasks</div>
         </div>
@@ -781,8 +777,8 @@ if page == "Dashboard":
 
     with c2:
         st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-icon">&#128204;</div>
+        <div class="metric-card" role="status" aria-label="Tasks To Do: {stats['queued']}">
+            <div class="metric-icon" aria-hidden="true">&#128204;</div>
             <div class="metric-value" style="color: var(--info);">{stats['queued']}</div>
             <div class="metric-label">To Do</div>
         </div>
@@ -790,8 +786,8 @@ if page == "Dashboard":
 
     with c3:
         st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-icon">&#9889;</div>
+        <div class="metric-card" role="status" aria-label="Tasks In Progress: {stats['in_progress']}">
+            <div class="metric-icon" aria-hidden="true">&#9889;</div>
             <div class="metric-value" style="color: var(--warning);">{stats['in_progress']}</div>
             <div class="metric-label">In Progress</div>
         </div>
@@ -799,8 +795,8 @@ if page == "Dashboard":
 
     with c4:
         st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-icon">&#9989;</div>
+        <div class="metric-card" role="status" aria-label="Completed Tasks: {stats['done']}">
+            <div class="metric-icon" aria-hidden="true">&#9989;</div>
             <div class="metric-value" style="color: var(--success);">{stats['done']}</div>
             <div class="metric-label">Completed</div>
         </div>
@@ -822,11 +818,11 @@ if page == "Dashboard":
     }
 
     st.markdown(f"""
-    <div class="promo-card promo-hero" onclick="window.location.href='?page=Main+Owner+Guide'">
+    <div class="promo-card promo-hero" onclick="window.location.href='?page=Main+Owner'" role="link" tabindex="0" onkeypress="if(event.key === 'Enter' || event.key === ' '){{ window.location.href='?page=Main+Owner'; event.preventDefault(); }}" aria-label="Feature Promo: {html.escape(hero_headlines[headline_variant])}">
         <div class="promo-tag">New Feature</div>
         <div class="promo-title">{hero_headlines[headline_variant]}</div>
         <div class="promo-subtitle">Establish ultimate accountability and truth with the Main Owner feature—the single source of authority for your AI agent's mission.</div>
-        <a href="?page=Main+Owner+Guide" class="promo-cta">{hero_ctas[cta_variant]}</a>
+        <a href="?page=Main+Owner" class="promo-cta">{hero_ctas[cta_variant]}</a>
     </div>
     """, unsafe_allow_html=True)
 
@@ -839,14 +835,16 @@ if page == "Dashboard":
         if sorted_tasks:
             for task in sorted_tasks:
                 priority = task.get("priority", "Medium")
+                title = task.get('title', 'Untitled')
+                assignee = task.get('assignee', 'Unassigned')
                 st.markdown(f"""
-                <div class="task-card {get_priority_class(priority)}">
+                <div class="task-card {get_priority_class(priority)}" role="article" aria-label="Task: {html.escape(title)}, Assigned to: {html.escape(assignee)}">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <div class="task-title">{html.escape(task.get('title', 'Untitled'))}</div>
+                        <div class="task-title">{html.escape(title)}</div>
                         {get_priority_badge(priority)}
                     </div>
                     <div class="task-meta">
-                        {html.escape(task.get('assignee', 'Unassigned'))} &middot;
+                        {html.escape(assignee)} &middot;
                         {html.escape(task.get('status', 'To Do'))} &middot;
                         {format_time_ago(task.get('updated_at', ''))}
                     </div>
@@ -889,12 +887,12 @@ if page == "Dashboard":
         compact_ctas = {"1": "Get Started", "2": "Enable Now"}
 
         st.markdown(f"""
-        <div class="promo-card promo-compact">
+        <div class="promo-card promo-compact" role="region" aria-label="Feature Promo: {html.escape(compact_headlines[headline_variant])}">
             <div>
                 <div style="font-weight: 700; color: var(--text-primary);">{compact_headlines[headline_variant]}</div>
                 <div style="font-size: 0.8rem; color: var(--text-secondary);">Unify your agent's mission today.</div>
             </div>
-            <a href="?page=Main+Owner+Guide" class="promo-cta" style="padding: 0.4rem 1rem; font-size: 0.75rem;">{compact_ctas[cta_variant]}</a>
+            <a href="?page=Main+Owner" class="promo-cta" style="padding: 0.4rem 1rem; font-size: 0.75rem;">{compact_ctas[cta_variant]}</a>
         </div>
         """, unsafe_allow_html=True)
 
@@ -1009,11 +1007,13 @@ elif page == "Task Board":
 
             for task in tasks_by_status[status]:
                 priority = task.get("priority", "Medium")
+                title = task.get('title', 'Untitled')
+                assignee = task.get('assignee', 'Unassigned')
 
                 st.markdown(f"""
-                <div class="task-card {get_priority_class(priority)}">
+                <div class="task-card {get_priority_class(priority)}" role="article" aria-label="Task: {html.escape(title)}, Assigned to: {html.escape(assignee)}">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                        <div class="task-title">{html.escape(task.get('title', 'Untitled'))}</div>
+                        <div class="task-title">{html.escape(title)}</div>
                         {get_priority_badge(priority)}
                     </div>
                     <div style="font-size: 0.82rem; color: var(--text-secondary); margin: 0.3rem 0;">
@@ -1021,7 +1021,7 @@ elif page == "Task Board":
                     </div>
                     <div class="task-meta">
                         <span title="Task ID" style="font-family: monospace; background: var(--border); padding: 1px 4px; border-radius: 4px; font-size: 0.7rem;">{html.escape(task.get('id', ''))}</span> &middot;
-                        &#128100; {html.escape(task.get('assignee', 'Unassigned'))} &middot;
+                        &#128100; {html.escape(assignee)} &middot;
                         &#128197; {format_date(task.get('created_at', ''))}
                     </div>
                 </div>
