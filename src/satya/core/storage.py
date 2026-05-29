@@ -2,9 +2,13 @@ import os
 import json
 import fcntl
 import logging
+import copy
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
+
+# Cache for loaded tasks: filepath -> (data, mtime)
+_tasks_cache: Dict[str, tuple] = {}
 
 SATYA_DIR = "satya_data"
 TASKS_DIR = os.path.join(SATYA_DIR, "tasks")
@@ -32,6 +36,8 @@ def save_json(filepath: str, data: Any) -> bool:
 
                 # Atomic rename
                 os.rename(tmp_filepath, filepath)
+                # Invalidate cache
+                _tasks_cache.pop(filepath, None)
                 return True
             finally:
                 # Release lock
@@ -87,18 +93,44 @@ def get_task_path(task_id: str) -> str:
     return os.path.join(TASKS_DIR, f"{safe_task_id}.json")
 
 def list_tasks() -> List[Dict[str, Any]]:
+    """
+    Lists all tasks, using an mtime-validated cache to minimize I/O.
+    """
     if not os.path.exists(TASKS_DIR):
         return []
+
     tasks = []
-    for f in os.listdir(TASKS_DIR):
-        if f.endswith('.json'):
-            tasks.append(load_json(os.path.join(TASKS_DIR, f)))
+    try:
+        with os.scandir(TASKS_DIR) as it:
+            for entry in it:
+                if entry.is_file() and entry.name.endswith('.json'):
+                    filepath = entry.path
+                    mtime = entry.stat().st_mtime
+
+                    # Check cache
+                    cached_data, cached_mtime = _tasks_cache.get(filepath, (None, None))
+
+                    if cached_data is not None and cached_mtime == mtime:
+                        data = cached_data
+                    else:
+                        # Load and update cache
+                        data = load_json(filepath)
+                        _tasks_cache[filepath] = (data, mtime)
+
+                    if data:
+                        # Return a deep copy to prevent mutation of cached data
+                        tasks.append(copy.deepcopy(data))
+    except Exception as e:
+        logger.error(f"Error listing tasks: {e}")
+
     return tasks
 
 def delete_task_file(task_id: str) -> bool:
     filepath = get_task_path(task_id)
     if os.path.exists(filepath):
         os.remove(filepath)
+        # Invalidate cache
+        _tasks_cache.pop(filepath, None)
         return True
     return False
 
