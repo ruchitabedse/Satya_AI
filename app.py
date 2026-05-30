@@ -562,32 +562,18 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
+def format_date(iso_str):
+    """Formats an ISO date string into a human-readable format."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return dt.strftime("%b %d, %Y %H:%M")
+    return dt  # Return the escaped string from parse_iso fallback
+
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
-        return html.escape(str(iso_str or ""))
+    """Returns a relative time string for an ISO date."""
+    dt = parse_iso(iso_str)
+    if not isinstance(dt, datetime):
+        return dt
 
     now = datetime.now(timezone.utc)
     diff = now - dt
@@ -629,7 +615,8 @@ with st.sidebar:
 
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
+        nav_options,
+        index=default_index,
         label_visibility="collapsed"
     )
 
@@ -749,11 +736,11 @@ if page == "Dashboard":
 
     # Main Owner Promo Hero Card
     st.markdown("""
-    <div class="promo-card hero-card">
+    <div class="promo-card hero-card" role="region" aria-label="Main Owner Onboarding">
         <div class="card-headline">Master Your AI Fleet</div>
         <div class="card-body">Designate a Main Owner for unified oversight, master permissions, and central governance across all agent sessions.</div>
         <div>
-            <a href="#" class="card-cta">Start Onboarding</a>
+            <a href="?page=Main+Owner+Guide" class="card-cta" aria-label="Start Main Owner Onboarding">Start Onboarding</a>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -840,9 +827,9 @@ if page == "Dashboard":
             for task in sorted_tasks:
                 priority = task.get("priority", "Medium")
                 st.markdown(f"""
-                <div class="task-card {get_priority_class(priority)}">
+                <div class="task-card {get_priority_class(priority)}" role="article" aria-label="Task: {html.escape(task.get('title', 'Untitled'))}">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <div class="task-title">{html.escape(task.get('title', 'Untitled'))}</div>
+                        <div class="task-title" aria-hidden="true">{html.escape(task.get('title', 'Untitled'))}</div>
                         {get_priority_badge(priority)}
                     </div>
                     <div class="task-meta">
@@ -1011,9 +998,9 @@ elif page == "Task Board":
                 priority = task.get("priority", "Medium")
 
                 st.markdown(f"""
-                <div class="task-card {get_priority_class(priority)}">
+                <div class="task-card {get_priority_class(priority)}" role="article" aria-label="Task: {html.escape(task.get('title', 'Untitled'))}">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                        <div class="task-title">{html.escape(task.get('title', 'Untitled'))}</div>
+                        <div class="task-title" aria-hidden="true">{html.escape(task.get('title', 'Untitled'))}</div>
                         {get_priority_badge(priority)}
                     </div>
                     <div style="font-size: 0.82rem; color: var(--text-secondary); margin: 0.3rem 0;">
@@ -1214,7 +1201,7 @@ elif page == "Agent Logs":
 
 
 # ─── MAIN OWNER PAGE ─────────────────────────────────────
-elif page == "Main Owner":
+elif page == "Main Owner Guide":
     st.markdown('<div class="hero-header">Main Owner Setup</div>', unsafe_allow_html=True)
     st.markdown('<div class="page-subtitle">Designate a primary human administrator for unified oversight and master control</div>', unsafe_allow_html=True)
 
