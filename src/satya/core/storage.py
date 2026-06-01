@@ -2,9 +2,13 @@ import os
 import json
 import fcntl
 import logging
+import copy
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
+
+# Cache for JSON data: filepath -> (data, mtime)
+_tasks_cache: Dict[str, tuple[Dict[str, Any], float]] = {}
 
 SATYA_DIR = "satya_data"
 TASKS_DIR = os.path.join(SATYA_DIR, "tasks")
@@ -32,6 +36,8 @@ def save_json(filepath: str, data: Any) -> bool:
 
                 # Atomic rename
                 os.rename(tmp_filepath, filepath)
+                # Invalidate cache on save
+                _tasks_cache.pop(filepath, None)
                 return True
             finally:
                 # Release lock
@@ -47,8 +53,17 @@ def save_json(filepath: str, data: Any) -> bool:
         return False
 
 def load_json(filepath: str) -> Dict[str, Any]:
-    if not os.path.exists(filepath):
+    try:
+        stat = os.stat(filepath)
+        mtime = stat.st_mtime
+    except FileNotFoundError:
         return {}
+
+    # Check cache
+    if filepath in _tasks_cache:
+        cached_data, cached_mtime = _tasks_cache[filepath]
+        if cached_mtime == mtime:
+            return copy.deepcopy(cached_data)
 
     lock_filepath = filepath + ".lock"
 
@@ -59,7 +74,10 @@ def load_json(filepath: str) -> Dict[str, Any]:
             fcntl.flock(lock_f, fcntl.LOCK_SH)
             try:
                 with open(filepath, 'r') as f:
-                    return json.load(f)
+                    data = json.load(f)
+                    # Update cache
+                    _tasks_cache[filepath] = (data, mtime)
+                    return copy.deepcopy(data)
             finally:
                 fcntl.flock(lock_f, fcntl.LOCK_UN)
     except Exception as e:
@@ -90,15 +108,34 @@ def list_tasks() -> List[Dict[str, Any]]:
     if not os.path.exists(TASKS_DIR):
         return []
     tasks = []
-    for f in os.listdir(TASKS_DIR):
-        if f.endswith('.json'):
-            tasks.append(load_json(os.path.join(TASKS_DIR, f)))
+    # Use scandir for performance and to get mtime in the same call
+    try:
+        with os.scandir(TASKS_DIR) as it:
+            for entry in it:
+                if entry.is_file() and entry.name.endswith('.json'):
+                    filepath = entry.path
+                    mtime = entry.stat().st_mtime
+
+                    # Check cache first
+                    if filepath in _tasks_cache:
+                        cached_data, cached_mtime = _tasks_cache[filepath]
+                        if cached_mtime == mtime:
+                            tasks.append(copy.deepcopy(cached_data))
+                            continue
+
+                    # Fallback to load_json which will update the cache
+                    tasks.append(load_json(filepath))
+    except Exception as e:
+        logger.error(f"Error listing tasks: {e}")
+
     return tasks
 
 def delete_task_file(task_id: str) -> bool:
     filepath = get_task_path(task_id)
     if os.path.exists(filepath):
         os.remove(filepath)
+        # Invalidate cache on delete
+        _tasks_cache.pop(filepath, None)
         return True
     return False
 
