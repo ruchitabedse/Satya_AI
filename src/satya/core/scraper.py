@@ -1,8 +1,14 @@
 import requests
+import socket
+import ipaddress
+import logging
+from urllib.parse import urlparse, urljoin
 from bs4 import BeautifulSoup
 import markdownify
 from . import storage
 from .git_handler import GitHandler
+
+logger = logging.getLogger(__name__)
 
 class Scraper:
     def __init__(self, repo_path="."):
@@ -10,9 +16,54 @@ class Scraper:
         self.git_handler = GitHandler(repo_path)
         storage.ensure_satya_dirs()
 
-    def fetch_and_save(self, url, title=None):
+    def _is_safe_url(self, url):
+        """Validates that the URL resolves to a global/public IP address to prevent SSRF."""
+        parsed = urlparse(url)
+        if parsed.scheme not in ('http', 'https'):
+            return False
+
+        hostname = parsed.hostname
+        if not hostname:
+            return False
+
         try:
-            response = requests.get(url, timeout=10)
+            # Resolve hostname to IP(s)
+            addrs = socket.getaddrinfo(hostname, None)
+            for addr in addrs:
+                ip_str = addr[4][0]
+                ip = ipaddress.ip_address(ip_str)
+                if not ip.is_global:
+                    logger.warning(f"🛡️ Sentinel: Blocked SSRF attempt to non-global IP: {ip_str} for {url}")
+                    return False
+            return True
+        except Exception as e:
+            logger.error(f"🛡️ Sentinel: DNS resolution failed for {hostname}: {e}")
+            return False
+
+    def fetch_and_save(self, url, title=None):
+        current_url = url
+        max_redirects = 5
+        try:
+            # Manual redirect handling to ensure each hop is validated against SSRF
+            response = None
+            for _ in range(max_redirects + 1):
+                if not self._is_safe_url(current_url):
+                    return None
+
+                response = requests.get(current_url, timeout=10, allow_redirects=False)
+
+                if response.is_redirect or response.is_permanent_redirect:
+                    next_url = response.headers.get('Location')
+                    if not next_url:
+                        break
+                    current_url = urljoin(current_url, next_url)
+                    continue
+
+                break
+
+            if not response:
+                return None
+
             response.raise_for_status()
 
             soup = BeautifulSoup(response.content, 'html.parser')
