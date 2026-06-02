@@ -1,8 +1,39 @@
 import requests
+import socket
+import ipaddress
+from urllib.parse import urlparse, urljoin
 from bs4 import BeautifulSoup
 import markdownify
 from . import storage
 from .git_handler import GitHandler
+
+def _is_safe_url(url):
+    """
+    Validates if a URL is safe to scrape.
+    Ensures the URL resolves to a global IP and not a private/internal address.
+    """
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme not in ('http', 'https'):
+            return False
+
+        hostname = parsed.hostname
+        if not hostname:
+            return False
+
+        # Resolve hostname to IP addresses
+        # Using socket.getaddrinfo is more robust than socket.gethostbyname
+        addr_info = socket.getaddrinfo(hostname, parsed.port or (80 if parsed.scheme == 'http' else 443))
+
+        for info in addr_info:
+            ip_str = info[4][0]
+            ip = ipaddress.ip_address(ip_str)
+            if not ip.is_global:
+                return False
+
+        return True
+    except Exception:
+        return False
 
 class Scraper:
     def __init__(self, repo_path="."):
@@ -12,7 +43,34 @@ class Scraper:
 
     def fetch_and_save(self, url, title=None):
         try:
-            response = requests.get(url, timeout=10)
+            # SSRF Protection: Initial URL check
+            if not _is_safe_url(url):
+                print(f"Blocked unsafe URL: {url}")
+                return None
+
+            session = requests.Session()
+            current_url = url
+            response = None
+
+            # Manual redirect handling with safety checks
+            for _ in range(5):
+                response = session.get(current_url, timeout=10, allow_redirects=False)
+
+                if response.is_redirect or response.is_permanent_redirect:
+                    next_url = response.headers.get('Location')
+                    if not next_url:
+                        break
+
+                    # Resolve relative URLs
+                    current_url = urljoin(current_url, next_url)
+
+                    # SSRF Protection: Check each redirect target
+                    if not _is_safe_url(current_url):
+                        print(f"Blocked unsafe redirect URL: {current_url}")
+                        return None
+                else:
+                    break
+
             response.raise_for_status()
 
             soup = BeautifulSoup(response.content, 'html.parser')
