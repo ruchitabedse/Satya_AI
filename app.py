@@ -562,6 +562,18 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
+def format_date(iso_str):
+    """Formats ISO string to a human-readable format with XSS protection."""
+    if not iso_str:
+        return ""
+    try:
+        dt = parse_iso(iso_str)
+        if isinstance(dt, datetime):
+            return dt.strftime("%b %d, %H:%M")
+        return str(dt) # Fallback to escaped string from parse_iso
+    except:
+        return html.escape(str(iso_str or ""))
+
 def format_time_ago(iso_str):
     try:
         # Handle 'Z' suffix and possible double offset in Python 3.11+
