@@ -544,16 +544,27 @@ def get_priority_badge(priority):
 def get_priority_class(priority):
     return f"priority-{html.escape((priority or 'medium').lower())}"
 
+def format_date(iso_str):
+    """Formats an ISO string for display."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return dt.strftime("%b %d, %H:%M")
+    return dt # Fallback to escaped error string from parse_iso
+
 def parse_iso(iso_str):
     """Robust ISO parser that handles Z and ensures timezone awareness."""
     if not iso_str:
         return None
     try:
-        # Handle cases like '2023-10-27T10:00:00+00:00Z'
-        if iso_str.endswith('Z'):
-            clean_iso = iso_str.replace('Z', '+00:00')
-        else:
-            clean_iso = iso_str
+        # Handle cases like '2023-10-27T10:00:00+00:00Z' or just '...Z'
+        clean_iso = iso_str
+        if clean_iso.endswith('Z'):
+            # Check if there is already an offset before the Z
+            time_part = clean_iso.split('T')[-1] if 'T' in clean_iso else clean_iso
+            if '+' in time_part or '-' in time_part:
+                clean_iso = clean_iso[:-1]
+            else:
+                clean_iso = clean_iso.replace('Z', '+00:00')
 
         dt = datetime.fromisoformat(clean_iso)
         if dt.tzinfo is None:
