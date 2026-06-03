@@ -559,53 +559,39 @@ def parse_iso(iso_str):
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         return dt
-    except:
-        return html.escape(str(iso_str or "N/A"))
+    except Exception:
+        return None
+
+def format_date(iso_str):
+    """Standardized timestamp formatting with XSS protection."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return dt.strftime("%b %d, %H:%M")
+    return html.escape(str(iso_str or "N/A"))
 
 def format_time_ago(iso_str):
+    """Relative time logic with XSS protection."""
     try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+        dt = parse_iso(iso_str)
+        if not isinstance(dt, datetime):
+            return html.escape(str(iso_str or ""))
 
         diff = datetime.now(timezone.utc) - dt
         if diff.total_seconds() < 0:
             return "Just now"
         if diff.days > 0:
+            if diff.days >= 365:
+                return f"{diff.days // 365}y ago"
+            if diff.days >= 30:
+                return f"{diff.days // 30}mo ago"
             return f"{diff.days}d ago"
         hours = diff.seconds // 3600
         if hours > 0:
             return f"{hours}h ago"
         minutes = diff.seconds // 60
         return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
+    except Exception:
         return html.escape(str(iso_str or ""))
-
-    now = datetime.now(timezone.utc)
-    diff = now - dt
-    seconds = int(diff.total_seconds())
-
-    if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
-    return f"{diff.days // 365}y ago"
 
 
 with st.sidebar:
@@ -619,7 +605,7 @@ with st.sidebar:
     st.markdown("---")
 
     # Handle Navigation via Query Parameters
-    nav_options = ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner Guide", "SDK Docs"]
+    nav_options = ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"]
     query_params = st.query_params
     default_index = 0
     if "page" in query_params:
@@ -629,7 +615,8 @@ with st.sidebar:
 
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
+        nav_options,
+        index=default_index,
         label_visibility="collapsed"
     )
 
@@ -703,7 +690,7 @@ with st.sidebar:
         <div class="promo-icon" style="font-size: 1.5rem; margin-bottom: 0.5rem;">&#128081;</div>
         <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-primary);">{mobile_headlines[headline_variant]}</div>
         <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.8rem;">Establish Mission Authority</div>
-        <a href="?page=Main+Owner+Guide" class="promo-cta" style="padding: 0.3rem 0.8rem; font-size: 0.7rem; display: block;">{mobile_ctas[cta_variant]}</a>
+        <a href="?page=Main+Owner&source=sidebar_promo" class="promo-cta" style="padding: 0.3rem 0.8rem; font-size: 0.7rem; display: block;">{mobile_ctas[cta_variant]}</a>
     </div>
     """, unsafe_allow_html=True)
 
@@ -822,11 +809,14 @@ if page == "Dashboard":
     }
 
     st.markdown(f"""
-    <div class="promo-card promo-hero" onclick="window.location.href='?page=Main+Owner+Guide'">
+    <div class="promo-card promo-hero"
+         role="button" tabindex="0" aria-label="Main Owner Onboarding"
+         onclick="window.location.href='?page=Main+Owner&source=hero'"
+         onkeypress="if(event.key === 'Enter' || event.key === ' ') {{ window.location.href='?page=Main+Owner&source=hero'; }}">
         <div class="promo-tag">New Feature</div>
         <div class="promo-title">{hero_headlines[headline_variant]}</div>
         <div class="promo-subtitle">Establish ultimate accountability and truth with the Main Owner feature—the single source of authority for your AI agent's mission.</div>
-        <a href="?page=Main+Owner+Guide" class="promo-cta">{hero_ctas[cta_variant]}</a>
+        <a href="?page=Main+Owner&source=hero" class="promo-cta" tabindex="-1">{hero_ctas[cta_variant]}</a>
     </div>
     """, unsafe_allow_html=True)
 
@@ -839,16 +829,20 @@ if page == "Dashboard":
         if sorted_tasks:
             for task in sorted_tasks:
                 priority = task.get("priority", "Medium")
+                assignee = task.get('assignee', 'Unassigned')
+                status = task.get('status', 'To Do')
+                updated_at = format_time_ago(task.get('updated_at', ''))
+
                 st.markdown(f"""
-                <div class="task-card {get_priority_class(priority)}">
+                <div class="task-card {get_priority_class(priority)}" role="article" aria-label="Task: {html.escape(task.get('title', 'Untitled'))}, Priority: {priority}, Assignee: {html.escape(assignee)}">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <div class="task-title">{html.escape(task.get('title', 'Untitled'))}</div>
-                        {get_priority_badge(priority)}
+                        <div class="task-title" aria-hidden="true">{html.escape(task.get('title', 'Untitled'))}</div>
+                        <div aria-hidden="true">{get_priority_badge(priority)}</div>
                     </div>
-                    <div class="task-meta">
-                        {html.escape(task.get('assignee', 'Unassigned'))} &middot;
-                        {html.escape(task.get('status', 'To Do'))} &middot;
-                        {format_time_ago(task.get('updated_at', ''))}
+                    <div class="task-meta" aria-hidden="true">
+                        {html.escape(assignee)} &middot;
+                        {html.escape(status)} &middot;
+                        {updated_at}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -894,7 +888,7 @@ if page == "Dashboard":
                 <div style="font-weight: 700; color: var(--text-primary);">{compact_headlines[headline_variant]}</div>
                 <div style="font-size: 0.8rem; color: var(--text-secondary);">Unify your agent's mission today.</div>
             </div>
-            <a href="?page=Main+Owner+Guide" class="promo-cta" style="padding: 0.4rem 1rem; font-size: 0.75rem;">{compact_ctas[cta_variant]}</a>
+            <a href="?page=Main+Owner&source=compact_promo" class="promo-cta" style="padding: 0.4rem 1rem; font-size: 0.75rem;">{compact_ctas[cta_variant]}</a>
         </div>
         """, unsafe_allow_html=True)
 
@@ -1009,20 +1003,22 @@ elif page == "Task Board":
 
             for task in tasks_by_status[status]:
                 priority = task.get("priority", "Medium")
+                assignee = task.get('assignee', 'Unassigned')
+                created_at = format_date(task.get('created_at', ''))
 
                 st.markdown(f"""
-                <div class="task-card {get_priority_class(priority)}">
+                <div class="task-card {get_priority_class(priority)}" role="article" aria-label="Task: {html.escape(task.get('title', 'Untitled'))}, Priority: {priority}, Assignee: {html.escape(assignee)}">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                        <div class="task-title">{html.escape(task.get('title', 'Untitled'))}</div>
-                        {get_priority_badge(priority)}
+                        <div class="task-title" aria-hidden="true">{html.escape(task.get('title', 'Untitled'))}</div>
+                        <div aria-hidden="true">{get_priority_badge(priority)}</div>
                     </div>
-                    <div style="font-size: 0.82rem; color: var(--text-secondary); margin: 0.3rem 0;">
+                    <div style="font-size: 0.82rem; color: var(--text-secondary); margin: 0.3rem 0;" aria-hidden="true">
                         {html.escape(task.get('description', '')[:80])}{'...' if len(task.get('description', '')) > 80 else ''}
                     </div>
-                    <div class="task-meta">
+                    <div class="task-meta" aria-hidden="true">
                         <span title="Task ID" style="font-family: monospace; background: var(--border); padding: 1px 4px; border-radius: 4px; font-size: 0.7rem;">{html.escape(task.get('id', ''))}</span> &middot;
-                        &#128100; {html.escape(task.get('assignee', 'Unassigned'))} &middot;
-                        &#128197; {format_date(task.get('created_at', ''))}
+                        &#128100; {html.escape(assignee)} &middot;
+                        &#128197; {created_at}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
