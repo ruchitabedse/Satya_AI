@@ -1,8 +1,41 @@
 import requests
+import socket
+import ipaddress
+from urllib.parse import urlparse, urljoin
 from bs4 import BeautifulSoup
 import markdownify
 from . import storage
 from .git_handler import GitHandler
+
+def is_safe_url(url):
+    """
+    Validates that a URL is safe to scrape by checking its scheme and resolving its hostname
+    to ensure it doesn't point to private, loopback, or reserved IP addresses.
+    """
+    try:
+        parsed_url = urlparse(url)
+        if parsed_url.scheme not in ('http', 'https'):
+            return False
+
+        hostname = parsed_url.hostname
+        if not hostname:
+            return False
+
+        # Resolve all IP addresses for the hostname
+        # getaddrinfo returns a list of tuples: (family, type, proto, canonname, sockaddr)
+        # sockaddr is (address, port) for IPv4 or (address, port, flow info, scope id) for IPv6
+        addr_info = socket.getaddrinfo(hostname, None)
+
+        for info in addr_info:
+            ip_str = info[4][0]
+            ip = ipaddress.ip_address(ip_str)
+            # is_global=True means it's a public, non-reserved IP
+            if not ip.is_global:
+                return False
+
+        return True
+    except Exception:
+        return False
 
 class Scraper:
     def __init__(self, repo_path="."):
@@ -12,7 +45,26 @@ class Scraper:
 
     def fetch_and_save(self, url, title=None):
         try:
-            response = requests.get(url, timeout=10)
+            # SSRF Protection: Manual redirect handling and URL validation
+            current_url = url
+            max_redirects = 5
+            response = None
+
+            for _ in range(max_redirects + 1):
+                if not is_safe_url(current_url):
+                    print(f"Blocked unsafe URL: {current_url}")
+                    return None
+
+                response = requests.get(current_url, timeout=10, allow_redirects=False)
+
+                if 300 <= response.status_code < 400:
+                    location = response.headers.get('Location')
+                    if not location:
+                        break
+                    current_url = urljoin(current_url, location)
+                else:
+                    break
+
             response.raise_for_status()
 
             soup = BeautifulSoup(response.content, 'html.parser')
