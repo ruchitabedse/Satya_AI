@@ -401,6 +401,11 @@ div[data-testid="stExpander"] {{
     box-shadow: 0 12px 24px var(--shadow-color);
 }}
 
+.promo-card:focus-visible, .task-card:focus-visible {{
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}}
+
 .hero-card {{
     background: linear-gradient(135deg, #6C5CE7 0%, #5A4BD1 100%);
     padding: 2rem;
@@ -562,41 +567,25 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
+def format_date(iso_str):
+    """Safely format an ISO string for display."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return html.escape(dt.strftime("%b %d, %H:%M"))
+    return dt if isinstance(dt, str) else html.escape(str(dt or "N/A"))
+
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
-        return html.escape(str(iso_str or ""))
+    """Safely format an ISO string as relative time (e.g., '5m ago')."""
+    dt = parse_iso(iso_str)
+    if not isinstance(dt, datetime):
+        return dt if isinstance(dt, str) else html.escape(str(dt or ""))
 
     now = datetime.now(timezone.utc)
     diff = now - dt
     seconds = int(diff.total_seconds())
 
-    if seconds < 0:
+    if seconds < 30:
         return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
     if seconds < 3600:
         return f"{seconds // 60}m ago"
     if seconds < 86400:
@@ -619,7 +608,7 @@ with st.sidebar:
     st.markdown("---")
 
     # Handle Navigation via Query Parameters
-    nav_options = ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner Guide", "SDK Docs"]
+    nav_options = ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"]
     query_params = st.query_params
     default_index = 0
     if "page" in query_params:
@@ -630,7 +619,8 @@ with st.sidebar:
     page = st.radio(
         "Navigation",
         ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
-        label_visibility="collapsed"
+        label_visibility="collapsed",
+        index=default_index
     )
 
     st.markdown("---")
@@ -703,7 +693,7 @@ with st.sidebar:
         <div class="promo-icon" style="font-size: 1.5rem; margin-bottom: 0.5rem;">&#128081;</div>
         <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-primary);">{mobile_headlines[headline_variant]}</div>
         <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.8rem;">Establish Mission Authority</div>
-        <a href="?page=Main+Owner+Guide" class="promo-cta" style="padding: 0.3rem 0.8rem; font-size: 0.7rem; display: block;">{mobile_ctas[cta_variant]}</a>
+        <a href="?page=Main+Owner" class="promo-cta" style="padding: 0.3rem 0.8rem; font-size: 0.7rem; display: block;">{mobile_ctas[cta_variant]}</a>
     </div>
     """, unsafe_allow_html=True)
 
@@ -749,11 +739,13 @@ if page == "Dashboard":
 
     # Main Owner Promo Hero Card
     st.markdown("""
-    <div class="promo-card hero-card">
+    <div class="promo-card hero-card" tabindex="0" role="button" aria-label="Main Owner Onboarding"
+         onclick="window.location.href='?page=Main+Owner&source=hero'"
+         onkeypress="if(event.key === 'Enter' || event.key === ' ') window.location.href='?page=Main+Owner&source=hero'">
         <div class="card-headline">Master Your AI Fleet</div>
         <div class="card-body">Designate a Main Owner for unified oversight, master permissions, and central governance across all agent sessions.</div>
         <div>
-            <a href="#" class="card-cta">Start Onboarding</a>
+            <a href="?page=Main+Owner&source=hero" class="card-cta">Start Onboarding</a>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -822,11 +814,13 @@ if page == "Dashboard":
     }
 
     st.markdown(f"""
-    <div class="promo-card promo-hero" onclick="window.location.href='?page=Main+Owner+Guide'">
+    <div class="promo-card promo-hero" tabindex="0" role="button" aria-label="Main Owner Feature Guide"
+         onclick="window.location.href='?page=Main+Owner'"
+         onkeypress="if(event.key === 'Enter' || event.key === ' ') window.location.href='?page=Main+Owner'">
         <div class="promo-tag">New Feature</div>
         <div class="promo-title">{hero_headlines[headline_variant]}</div>
         <div class="promo-subtitle">Establish ultimate accountability and truth with the Main Owner feature—the single source of authority for your AI agent's mission.</div>
-        <a href="?page=Main+Owner+Guide" class="promo-cta">{hero_ctas[cta_variant]}</a>
+        <a href="?page=Main+Owner" class="promo-cta">{hero_ctas[cta_variant]}</a>
     </div>
     """, unsafe_allow_html=True)
 
@@ -840,7 +834,7 @@ if page == "Dashboard":
             for task in sorted_tasks:
                 priority = task.get("priority", "Medium")
                 st.markdown(f"""
-                <div class="task-card {get_priority_class(priority)}">
+                <div class="task-card {get_priority_class(priority)}" tabindex="0" role="article" aria-label="Task: {html.escape(task.get('title', 'Untitled'))}, Status: {html.escape(task.get('status', 'To Do'))}, Priority: {html.escape(priority)}">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <div class="task-title">{html.escape(task.get('title', 'Untitled'))}</div>
                         {get_priority_badge(priority)}
@@ -894,7 +888,7 @@ if page == "Dashboard":
                 <div style="font-weight: 700; color: var(--text-primary);">{compact_headlines[headline_variant]}</div>
                 <div style="font-size: 0.8rem; color: var(--text-secondary);">Unify your agent's mission today.</div>
             </div>
-            <a href="?page=Main+Owner+Guide" class="promo-cta" style="padding: 0.4rem 1rem; font-size: 0.75rem;">{compact_ctas[cta_variant]}</a>
+            <a href="?page=Main+Owner" class="promo-cta" style="padding: 0.4rem 1rem; font-size: 0.75rem;">{compact_ctas[cta_variant]}</a>
         </div>
         """, unsafe_allow_html=True)
 
@@ -1011,7 +1005,7 @@ elif page == "Task Board":
                 priority = task.get("priority", "Medium")
 
                 st.markdown(f"""
-                <div class="task-card {get_priority_class(priority)}">
+                <div class="task-card {get_priority_class(priority)}" tabindex="0" role="article" aria-label="Task: {html.escape(task.get('title', 'Untitled'))}, Status: {html.escape(task.get('status', 'To Do'))}, Priority: {html.escape(priority)}">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                         <div class="task-title">{html.escape(task.get('title', 'Untitled'))}</div>
                         {get_priority_badge(priority)}
@@ -1058,11 +1052,7 @@ elif page == "Task Board":
                     comments = task.get("comments", [])
                     if comments:
                         for c in reversed(comments):
-                            try:
-                                ts_obj = datetime.fromisoformat(c.get("timestamp", ""))
-                                ts_str = ts_obj.strftime("%H:%M:%S")
-                            except ValueError:
-                                ts_str = html.escape(str(c.get("timestamp", "")))
+                            ts_str = format_date(c.get("timestamp", ""))
                             txt = html.escape(c.get("text", ""))
                             st.markdown(f"<div style='font-size: 0.8rem; margin-bottom: 0.4rem; border-left: 2px solid var(--border); padding-left: 0.5rem;'><span style='color: var(--text-secondary);'>{ts_str}</span> {txt}</div>", unsafe_allow_html=True)
                     else:
@@ -1215,6 +1205,7 @@ elif page == "Agent Logs":
 
 # ─── MAIN OWNER PAGE ─────────────────────────────────────
 elif page == "Main Owner":
+    log_analytics("page_view", {"page": "Main Owner", "source": st.query_params.get("source", "direct")})
     st.markdown('<div class="hero-header">Main Owner Setup</div>', unsafe_allow_html=True)
     st.markdown('<div class="page-subtitle">Designate a primary human administrator for unified oversight and master control</div>', unsafe_allow_html=True)
 
