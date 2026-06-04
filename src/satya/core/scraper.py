@@ -1,4 +1,7 @@
 import requests
+import socket
+import ipaddress
+from urllib.parse import urlparse, urljoin
 from bs4 import BeautifulSoup
 import markdownify
 from . import storage
@@ -10,10 +13,57 @@ class Scraper:
         self.git_handler = GitHandler(repo_path)
         storage.ensure_satya_dirs()
 
+    def is_safe_url(self, url):
+        """Check if URL is safe from SSRF (Server-Side Request Forgery)."""
+        parsed = urlparse(url)
+        if parsed.scheme not in ('http', 'https'):
+            return False
+
+        hostname = parsed.hostname
+        if not hostname:
+            return False
+
+        try:
+            # Resolve all IP addresses for the hostname
+            addr_info = socket.getaddrinfo(hostname, None)
+            for item in addr_info:
+                ip_str = item[4][0]
+                ip = ipaddress.ip_address(ip_str)
+                # Ensure the IP is global (public) and not private/loopback/link-local
+                if not ip.is_global:
+                    return False
+            return True
+        except socket.gaierror:
+            return False
+        except ValueError:
+            return False
+
     def fetch_and_save(self, url, title=None):
         try:
-            response = requests.get(url, timeout=10)
-            response.raise_for_status()
+            # Manual redirect handling to prevent SSRF via redirection
+            current_url = url
+            max_redirects = 5
+            redirect_count = 0
+
+            while redirect_count <= max_redirects:
+                if not self.is_safe_url(current_url):
+                    print(f"Error: Blocked unsafe URL: {current_url}")
+                    return None
+
+                response = requests.get(current_url, timeout=10, allow_redirects=False)
+
+                if response.is_redirect or response.is_permanent_redirect:
+                    redirect_count += 1
+                    location = response.headers.get('Location')
+                    if not location:
+                        break
+                    current_url = urljoin(current_url, location)
+                else:
+                    response.raise_for_status()
+                    break
+            else:
+                print(f"Error: Too many redirects for {url}")
+                return None
 
             soup = BeautifulSoup(response.content, 'html.parser')
             if not title:
