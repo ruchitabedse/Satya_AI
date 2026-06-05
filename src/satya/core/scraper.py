@@ -1,4 +1,7 @@
 import requests
+import socket
+import ipaddress
+from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 import markdownify
 from . import storage
@@ -10,9 +13,48 @@ class Scraper:
         self.git_handler = GitHandler(repo_path)
         storage.ensure_satya_dirs()
 
+    def is_safe_url(self, url):
+        """Validates if a URL is safe to fetch (prevents SSRF)."""
+        parsed = urlparse(url)
+        if parsed.scheme not in ('http', 'https'):
+            return False
+
+        host = parsed.hostname
+        if not host:
+            return False
+
+        try:
+            # Resolve all IP addresses for the hostname
+            for addr in socket.getaddrinfo(host, parsed.port or (80 if parsed.scheme == 'http' else 443)):
+                ip = ipaddress.ip_address(addr[4][0])
+                if not ip.is_global:
+                    return False
+            return True
+        except Exception:
+            return False
+
     def fetch_and_save(self, url, title=None):
         try:
-            response = requests.get(url, timeout=10)
+            # SSRF Protection: Handle redirects manually and validate each URL
+            current_url = url
+            max_redirects = 5
+            response = None
+
+            for _ in range(max_redirects + 1):
+                if not self.is_safe_url(current_url):
+                    print(f"Blocked unsafe URL: {current_url}")
+                    return None
+
+                response = requests.get(current_url, timeout=10, allow_redirects=False)
+
+                if response.is_redirect or response.is_permanent_redirect:
+                    next_url = response.headers.get('Location')
+                    if not next_url:
+                        break
+                    current_url = urljoin(current_url, next_url)
+                else:
+                    break
+
             response.raise_for_status()
 
             soup = BeautifulSoup(response.content, 'html.parser')
