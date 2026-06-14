@@ -560,7 +560,14 @@ def parse_iso(iso_str):
             dt = dt.replace(tzinfo=timezone.utc)
         return dt
     except:
+        return None
+
+def format_date(iso_str):
+    """Formats an ISO timestamp for display."""
+    dt = parse_iso(iso_str)
+    if not dt or isinstance(dt, str):
         return html.escape(str(iso_str or "N/A"))
+    return dt.strftime("%b %d, %H:%M")
 
 def format_time_ago(iso_str):
     try:
