@@ -2,9 +2,13 @@ import os
 import json
 import fcntl
 import logging
+import copy
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
+
+# Performance cache: maps filepath -> (data, mtime)
+_json_cache: Dict[str, tuple[Dict[str, Any], float]] = {}
 
 SATYA_DIR = "satya_data"
 TASKS_DIR = os.path.join(SATYA_DIR, "tasks")
@@ -32,6 +36,12 @@ def save_json(filepath: str, data: Any) -> bool:
 
                 # Atomic rename
                 os.rename(tmp_filepath, filepath)
+                # Update cache
+                try:
+                    mtime = os.path.getmtime(filepath)
+                    _json_cache[filepath] = (copy.deepcopy(data), mtime)
+                except OSError:
+                    pass
                 return True
             finally:
                 # Release lock
@@ -46,8 +56,21 @@ def save_json(filepath: str, data: Any) -> bool:
                 pass
         return False
 
-def load_json(filepath: str) -> Dict[str, Any]:
+def load_json(filepath: str, mtime: Optional[float] = None) -> Dict[str, Any]:
     if not os.path.exists(filepath):
+        return {}
+
+    # Check cache first
+    try:
+        if mtime is None:
+            mtime = os.path.getmtime(filepath)
+
+        if filepath in _json_cache:
+            cached_data, cached_mtime = _json_cache[filepath]
+            if cached_mtime == mtime:
+                # Cache hit - return deepcopy to prevent caller mutations from affecting cache
+                return copy.deepcopy(cached_data)
+    except OSError:
         return {}
 
     lock_filepath = filepath + ".lock"
@@ -59,7 +82,10 @@ def load_json(filepath: str) -> Dict[str, Any]:
             fcntl.flock(lock_f, fcntl.LOCK_SH)
             try:
                 with open(filepath, 'r') as f:
-                    return json.load(f)
+                    data = json.load(f)
+                    # Update cache
+                    _json_cache[filepath] = (data, mtime)
+                    return copy.deepcopy(data)
             finally:
                 fcntl.flock(lock_f, fcntl.LOCK_UN)
     except Exception as e:
@@ -90,15 +116,18 @@ def list_tasks() -> List[Dict[str, Any]]:
     if not os.path.exists(TASKS_DIR):
         return []
     tasks = []
-    for f in os.listdir(TASKS_DIR):
-        if f.endswith('.json'):
-            tasks.append(load_json(os.path.join(TASKS_DIR, f)))
+    # Use scandir to get mtime in the same call as file listing
+    for entry in os.scandir(TASKS_DIR):
+        if entry.is_file() and entry.name.endswith('.json'):
+            mtime = entry.stat().st_mtime
+            tasks.append(load_json(entry.path, mtime=mtime))
     return tasks
 
 def delete_task_file(task_id: str) -> bool:
     filepath = get_task_path(task_id)
     if os.path.exists(filepath):
         os.remove(filepath)
+        _json_cache.pop(filepath, None)
         return True
     return False
 
@@ -107,5 +136,6 @@ def delete_truth_file(filename: str) -> bool:
     filepath = os.path.join(TRUTH_DIR, safe_filename)
     if os.path.exists(filepath):
         os.remove(filepath)
+        _json_cache.pop(filepath, None)
         return True
     return False
