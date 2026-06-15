@@ -401,6 +401,13 @@ div[data-testid="stExpander"] {{
     box-shadow: 0 12px 24px var(--shadow-color);
 }}
 
+.promo-card:focus-visible {
+    outline: 3px solid var(--primary-light);
+    outline-offset: 4px;
+    transform: translateY(-4px);
+    box-shadow: 0 12px 24px var(--shadow-color);
+}
+
 .hero-card {{
     background: linear-gradient(135deg, #6C5CE7 0%, #5A4BD1 100%);
     padding: 2rem;
@@ -549,11 +556,13 @@ def parse_iso(iso_str):
     if not iso_str:
         return None
     try:
-        # Handle cases like '2023-10-27T10:00:00+00:00Z'
-        if iso_str.endswith('Z'):
-            clean_iso = iso_str.replace('Z', '+00:00')
-        else:
-            clean_iso = iso_str
+        # Handle 'Z' suffix and possible double offset
+        clean_iso = iso_str
+        if clean_iso.endswith('Z'):
+            clean_iso = clean_iso[:-1]
+            # Add +00:00 only if no offset is present
+            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
+                clean_iso += '+00:00'
 
         dt = datetime.fromisoformat(clean_iso)
         if dt.tzinfo is None:
@@ -562,32 +571,18 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
+def format_date(iso_str):
+    """Formats an ISO string into a human-readable date."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return dt.strftime("%b %d, %H:%M")
+    return str(dt)
+
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
-        return html.escape(str(iso_str or ""))
+    """Returns a relative time string (e.g. '3m ago')."""
+    dt = parse_iso(iso_str)
+    if not isinstance(dt, datetime):
+        return str(dt)
 
     now = datetime.now(timezone.utc)
     diff = now - dt
@@ -822,7 +817,7 @@ if page == "Dashboard":
     }
 
     st.markdown(f"""
-    <div class="promo-card promo-hero" onclick="window.location.href='?page=Main+Owner+Guide'">
+    <div class="promo-card promo-hero" role="button" tabindex="0" onclick="window.location.href='?page=Main+Owner+Guide'" onkeypress="if(event.key === 'Enter' || event.key === ' '){{ window.location.href='?page=Main+Owner+Guide'; event.preventDefault(); }}">
         <div class="promo-tag">New Feature</div>
         <div class="promo-title">{hero_headlines[headline_variant]}</div>
         <div class="promo-subtitle">Establish ultimate accountability and truth with the Main Owner feature—the single source of authority for your AI agent's mission.</div>
