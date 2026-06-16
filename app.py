@@ -401,6 +401,12 @@ div[data-testid="stExpander"] {{
     box-shadow: 0 12px 24px var(--shadow-color);
 }}
 
+.promo-card:focus-visible {{
+    outline: 3px solid var(--primary-light);
+    outline-offset: 2px;
+    transform: translateY(-2px);
+}}
+
 .hero-card {{
     background: linear-gradient(135deg, #6C5CE7 0%, #5A4BD1 100%);
     padding: 2rem;
@@ -549,8 +555,8 @@ def parse_iso(iso_str):
     if not iso_str:
         return None
     try:
-        # Handle cases like '2023-10-27T10:00:00+00:00Z'
-        if iso_str.endswith('Z'):
+        # Handle cases like '2023-10-27T10:00:00Z'
+        if isinstance(iso_str, str) and iso_str.endswith('Z'):
             clean_iso = iso_str.replace('Z', '+00:00')
         else:
             clean_iso = iso_str
@@ -560,52 +566,40 @@ def parse_iso(iso_str):
             dt = dt.replace(tzinfo=timezone.utc)
         return dt
     except:
-        return html.escape(str(iso_str or "N/A"))
+        return None
+
+def format_date(iso_str):
+    """Standardized date formatting for audit trails and task cards."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return dt.strftime("%b %d, %H:%M")
+    return html.escape(str(iso_str or "N/A"))
 
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
+    """Relative time formatting with robust parsing and XSS protection."""
+    dt = parse_iso(iso_str)
+    if not isinstance(dt, datetime):
         return html.escape(str(iso_str or ""))
 
-    now = datetime.now(timezone.utc)
-    diff = now - dt
-    seconds = int(diff.total_seconds())
+    try:
+        diff = datetime.now(timezone.utc) - dt
+        seconds = int(diff.total_seconds())
 
-    if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
-    return f"{diff.days // 365}y ago"
+        if seconds < 0:
+            return "Just now"
+        if seconds < 60:
+            return "Just now"
+        if seconds < 3600:
+            return f"{seconds // 60}m ago"
+        if seconds < 86400:
+            return f"{seconds // 3600}h ago"
+        if diff.days < 30:
+            return f"{diff.days}d ago"
+        if diff.days < 365:
+            return f"{diff.days // 30}mo ago"
+        return f"{diff.days // 365}y ago"
+    except:
+        return html.escape(str(iso_str or ""))
 
 
 with st.sidebar:
@@ -699,7 +693,10 @@ with st.sidebar:
     mobile_headlines = {"A": "Main Owner", "B": "Lead Mission"}
     mobile_ctas = {"1": "Setup", "2": "Start"}
     st.markdown(f"""
-    <div class="promo-card promo-mobile" style="margin: 0.5rem; padding: 1rem;">
+    <div class="promo-card promo-mobile" style="margin: 0.5rem; padding: 1rem;"
+         tabindex="0" role="button" aria-label="Learn about Main Owner mission authority"
+         onclick="window.location.href='?page=Main+Owner+Guide'"
+         onkeypress="if(event.key==='Enter'||event.key===' '){{window.location.href='?page=Main+Owner+Guide'}}">
         <div class="promo-icon" style="font-size: 1.5rem; margin-bottom: 0.5rem;">&#128081;</div>
         <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-primary);">{mobile_headlines[headline_variant]}</div>
         <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.8rem;">Establish Mission Authority</div>
@@ -749,11 +746,13 @@ if page == "Dashboard":
 
     # Main Owner Promo Hero Card
     st.markdown("""
-    <div class="promo-card hero-card">
+    <div class="promo-card hero-card" tabindex="0" role="button" aria-label="Master Your AI Fleet: Designate a Main Owner"
+         onclick="window.location.href='?page=Main+Owner+Guide'"
+         onkeypress="if(event.key==='Enter'||event.key===' '){{window.location.href='?page=Main+Owner+Guide'}}">
         <div class="card-headline">Master Your AI Fleet</div>
         <div class="card-body">Designate a Main Owner for unified oversight, master permissions, and central governance across all agent sessions.</div>
         <div>
-            <a href="#" class="card-cta">Start Onboarding</a>
+            <a href="?page=Main+Owner+Guide" class="card-cta">Start Onboarding</a>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -822,7 +821,9 @@ if page == "Dashboard":
     }
 
     st.markdown(f"""
-    <div class="promo-card promo-hero" onclick="window.location.href='?page=Main+Owner+Guide'">
+    <div class="promo-card promo-hero" tabindex="0" role="button" aria-label="{hero_headlines[headline_variant]}"
+         onclick="window.location.href='?page=Main+Owner+Guide'"
+         onkeypress="if(event.key==='Enter'||event.key===' '){{window.location.href='?page=Main+Owner+Guide'}}">
         <div class="promo-tag">New Feature</div>
         <div class="promo-title">{hero_headlines[headline_variant]}</div>
         <div class="promo-subtitle">Establish ultimate accountability and truth with the Main Owner feature—the single source of authority for your AI agent's mission.</div>
@@ -889,7 +890,9 @@ if page == "Dashboard":
         compact_ctas = {"1": "Get Started", "2": "Enable Now"}
 
         st.markdown(f"""
-        <div class="promo-card promo-compact">
+        <div class="promo-card promo-compact" tabindex="0" role="button" aria-label="{compact_headlines[headline_variant]}"
+             onclick="window.location.href='?page=Main+Owner+Guide'"
+             onkeypress="if(event.key==='Enter'||event.key===' '){{window.location.href='?page=Main+Owner+Guide'}}">
             <div>
                 <div style="font-weight: 700; color: var(--text-primary);">{compact_headlines[headline_variant]}</div>
                 <div style="font-size: 0.8rem; color: var(--text-secondary);">Unify your agent's mission today.</div>
