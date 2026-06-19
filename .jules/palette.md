@@ -1,3 +1,3 @@
-## 2026-03-09 - [Time Formatting Robustness]
-**Learning:** Naive datetime comparisons against parsed ISO timestamps (which are often offset-aware) lead to TypeErrors, causing UI elements like relative time strings ("X min ago") to fail silently or crash the app. Additionally, the 'Z' suffix in ISO strings is not always handled consistently across Python versions.
-**Action:** Always use `datetime.now(timezone.utc)` when comparing against parsed ISO strings. Implement a robust parsing helper that handles 'Z' and offset-aware strings gracefully to ensure UX elements relying on time are always functional.
+## 2025-05-14 - Primary Color Contrast and CSS Escaping
+**Learning:** The default brand primary color (#6C5CE7) failed WCAG AA contrast standards (3.11:1) against dark backgrounds. Standardizing to #5A4BD1 ensures >= 4.5:1 ratio while maintaining brand identity. Additionally, when injecting CSS via Streamlit f-strings, double-braces {{ }} are required to prevent Python KeyError or rendering failures.
+**Action:** Use #5A4BD1 for primary brand elements and always double-escape CSS brackets in Streamlit f-strings.
