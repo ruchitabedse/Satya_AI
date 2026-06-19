@@ -23,7 +23,7 @@ is_dark = st.session_state.theme == "dark"
 
 DARK_VARS = """
 :root {
-    --primary: #6C5CE7;
+    --primary: #5A4BD1;
     --primary-light: #A29BFE;
     --primary-dark: #5A4BD1;
     --success: #00B894;
@@ -45,7 +45,7 @@ DARK_VARS = """
 
 LIGHT_VARS = """
 :root {
-    --primary: #6C5CE7;
+    --primary: #5A4BD1;
     --primary-light: #7C6FF0;
     --primary-dark: #5A4BD1;
     --success: #00B894;
@@ -382,6 +382,16 @@ div[data-testid="stExpander"] {{
 .method-get {{ background: rgba(116,185,255,0.2); color: #74B9FF; }}
 .method-put {{ background: rgba(253,203,110,0.2); color: #FDCB6E; }}
 .method-delete {{ background: rgba(225,112,85,0.2); color: #E17055; }}
+
+:is([onclick], [tabindex="0"]) {{
+    cursor: pointer;
+}}
+
+:focus-visible {{
+    outline: 2px solid var(--primary-light);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--shadow-color);
+}}
 
 /* Promo & Main Owner Styles */
 .promo-card {{
