@@ -544,6 +544,22 @@ def get_priority_badge(priority):
 def get_priority_class(priority):
     return f"priority-{html.escape((priority or 'medium').lower())}"
 
+def format_date(iso_str):
+    """Standardized date formatter for Audit Trail and Task Board."""
+    if not iso_str:
+        return "N/A"
+    try:
+        # Handle cases like '2023-10-27T10:00:00+00:00Z'
+        if iso_str.endswith('Z'):
+            clean_iso = iso_str.replace('Z', '+00:00')
+        else:
+            clean_iso = iso_str
+
+        dt = datetime.fromisoformat(clean_iso)
+        return dt.strftime('%b %d, %H:%M')
+    except:
+        return html.escape(str(iso_str or "N/A"))
+
 def parse_iso(iso_str):
     """Robust ISO parser that handles Z and ensures timezone awareness."""
     if not iso_str:
@@ -563,8 +579,9 @@ def parse_iso(iso_str):
         return html.escape(str(iso_str or "N/A"))
 
 def format_time_ago(iso_str):
+    """Robust time-ago formatter that handles varied ISO formats and XSS protection."""
     try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
+        # Handle 'Z' suffix and ensure timezone awareness
         clean_iso = iso_str
         if clean_iso.endswith('Z'):
             clean_iso = clean_iso[:-1]
@@ -572,40 +589,21 @@ def format_time_ago(iso_str):
                 clean_iso += '+00:00'
 
         dt = datetime.fromisoformat(clean_iso)
-
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
 
         diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
+        seconds = int(diff.total_seconds())
+
+        if seconds < 0: return "Just now"
+        if seconds < 60: return f"{seconds}s ago"
+        if seconds < 3600: return f"{seconds // 60}m ago"
+        if seconds < 86400: return f"{seconds // 3600}h ago"
+        if diff.days < 30: return f"{diff.days}d ago"
+        if diff.days < 365: return f"{diff.days // 30}mo ago"
+        return f"{diff.days // 365}y ago"
     except:
         return html.escape(str(iso_str or ""))
-
-    now = datetime.now(timezone.utc)
-    diff = now - dt
-    seconds = int(diff.total_seconds())
-
-    if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
-    return f"{diff.days // 365}y ago"
 
 
 with st.sidebar:
