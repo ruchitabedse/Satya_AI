@@ -81,6 +81,17 @@ html, body, [class*="css"] {{
     background: var(--bg-main) !important;
 }}
 
+/* Keyboard Accessibility & Interactive Pointers */
+:is([onclick], [tabindex="0"]) {{
+    cursor: pointer !important;
+}}
+
+:focus-visible {{
+    outline: 2px solid var(--primary) !important;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--shadow-color) !important;
+}}
+
 .main .block-container {{
     padding-top: 1.5rem;
     max-width: 1400px;
@@ -562,32 +573,18 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
+def format_date(iso_str):
+    """Standardized date formatter for Satya."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return dt.strftime('%b %d, %H:%M')
+    return str(dt)
+
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
-        return html.escape(str(iso_str or ""))
+    """Robust relative time formatter."""
+    dt = parse_iso(iso_str)
+    if not isinstance(dt, datetime):
+        return str(dt)
 
     now = datetime.now(timezone.utc)
     diff = now - dt
@@ -629,7 +626,8 @@ with st.sidebar:
 
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
+        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner Guide", "SDK Docs"],
+        index=default_index,
         label_visibility="collapsed"
     )
 
@@ -699,7 +697,10 @@ with st.sidebar:
     mobile_headlines = {"A": "Main Owner", "B": "Lead Mission"}
     mobile_ctas = {"1": "Setup", "2": "Start"}
     st.markdown(f"""
-    <div class="promo-card promo-mobile" style="margin: 0.5rem; padding: 1rem;">
+    <div class="promo-card promo-mobile" style="margin: 0.5rem; padding: 1rem;"
+         tabindex="0" role="button" aria-label="Navigate to Main Owner Guide"
+         onclick="window.location.href='?page=Main+Owner+Guide'"
+         onkeypress="if(event.key==='Enter'||event.key===' '){{window.location.href='?page=Main+Owner+Guide'}}">
         <div class="promo-icon" style="font-size: 1.5rem; margin-bottom: 0.5rem;">&#128081;</div>
         <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-primary);">{mobile_headlines[headline_variant]}</div>
         <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.8rem;">Establish Mission Authority</div>
@@ -741,19 +742,23 @@ def log_analytics(event_name, payload=None):
     return log_entry
 
 
+# ─── NAVIGATION ANALYTICS ────────────────────────────────
+log_analytics("page_view", {"page": page})
+
 # ─── DASHBOARD PAGE ─────────────────────────────────────
 if page == "Dashboard":
-    log_analytics("page_view", {"page": "Dashboard"})
     st.markdown('<div class="hero-header">Dashboard</div>', unsafe_allow_html=True)
     st.markdown('<div class="page-subtitle">Overview of your AI agent operations and task progress</div>', unsafe_allow_html=True)
 
     # Main Owner Promo Hero Card
     st.markdown("""
-    <div class="promo-card hero-card">
+    <div class="promo-card hero-card" tabindex="0" role="button" aria-label="Start Main Owner Onboarding"
+         onclick="window.location.href='?page=Main+Owner+Guide'"
+         onkeypress="if(event.key==='Enter'||event.key===' '){{window.location.href='?page=Main+Owner+Guide'}}">
         <div class="card-headline">Master Your AI Fleet</div>
         <div class="card-body">Designate a Main Owner for unified oversight, master permissions, and central governance across all agent sessions.</div>
         <div>
-            <a href="#" class="card-cta">Start Onboarding</a>
+            <a href="?page=Main+Owner+Guide" class="card-cta">Start Onboarding</a>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -822,7 +827,9 @@ if page == "Dashboard":
     }
 
     st.markdown(f"""
-    <div class="promo-card promo-hero" onclick="window.location.href='?page=Main+Owner+Guide'">
+    <div class="promo-card promo-hero" tabindex="0" role="button" aria-label="Learn about Main Owner feature"
+         onclick="window.location.href='?page=Main+Owner+Guide'"
+         onkeypress="if(event.key==='Enter'||event.key===' '){{window.location.href='?page=Main+Owner+Guide'}}">
         <div class="promo-tag">New Feature</div>
         <div class="promo-title">{hero_headlines[headline_variant]}</div>
         <div class="promo-subtitle">Establish ultimate accountability and truth with the Main Owner feature—the single source of authority for your AI agent's mission.</div>
@@ -889,7 +896,9 @@ if page == "Dashboard":
         compact_ctas = {"1": "Get Started", "2": "Enable Now"}
 
         st.markdown(f"""
-        <div class="promo-card promo-compact">
+        <div class="promo-card promo-compact" tabindex="0" role="button" aria-label="Enable Main Owner"
+             onclick="window.location.href='?page=Main+Owner+Guide'"
+             onkeypress="if(event.key==='Enter'||event.key===' '){{window.location.href='?page=Main+Owner+Guide'}}">
             <div>
                 <div style="font-weight: 700; color: var(--text-primary);">{compact_headlines[headline_variant]}</div>
                 <div style="font-size: 0.8rem; color: var(--text-secondary);">Unify your agent's mission today.</div>
@@ -1214,7 +1223,7 @@ elif page == "Agent Logs":
 
 
 # ─── MAIN OWNER PAGE ─────────────────────────────────────
-elif page == "Main Owner":
+elif page == "Main Owner Guide":
     st.markdown('<div class="hero-header">Main Owner Setup</div>', unsafe_allow_html=True)
     st.markdown('<div class="page-subtitle">Designate a primary human administrator for unified oversight and master control</div>', unsafe_allow_html=True)
 
