@@ -544,25 +544,17 @@ def get_priority_badge(priority):
 def get_priority_class(priority):
     return f"priority-{html.escape((priority or 'medium').lower())}"
 
+def format_date(iso_str):
+    """Formats an ISO timestamp to a human-readable string: MMM DD, YYYY."""
+    dt = parse_iso(iso_str)
+    if isinstance(dt, datetime):
+        return dt.strftime("%b %d, %Y")
+    return dt  # parse_iso returns escaped original string if parsing fails
+
 def parse_iso(iso_str):
     """Robust ISO parser that handles Z and ensures timezone awareness."""
     if not iso_str:
         return None
-    try:
-        # Handle cases like '2023-10-27T10:00:00+00:00Z'
-        if iso_str.endswith('Z'):
-            clean_iso = iso_str.replace('Z', '+00:00')
-        else:
-            clean_iso = iso_str
-
-        dt = datetime.fromisoformat(clean_iso)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt
-    except:
-        return html.escape(str(iso_str or "N/A"))
-
-def format_time_ago(iso_str):
     try:
         # Handle 'Z' suffix and possible double offset in Python 3.11+
         clean_iso = iso_str
@@ -572,22 +564,16 @@ def format_time_ago(iso_str):
                 clean_iso += '+00:00'
 
         dt = datetime.fromisoformat(clean_iso)
-
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
+        return dt
     except:
-        return html.escape(str(iso_str or ""))
+        return html.escape(str(iso_str or "N/A"))
+
+def format_time_ago(iso_str):
+    dt = parse_iso(iso_str)
+    if not isinstance(dt, datetime):
+        return dt  # parse_iso returns escaped string on failure
 
     now = datetime.now(timezone.utc)
     diff = now - dt
@@ -619,13 +605,17 @@ with st.sidebar:
     st.markdown("---")
 
     # Handle Navigation via Query Parameters
-    nav_options = ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner Guide", "SDK Docs"]
+    nav_options = ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"]
     query_params = st.query_params
     default_index = 0
     if "page" in query_params:
-        target_page = query_params["page"].replace("+", " ")
-        if target_page in nav_options:
-            default_index = nav_options.index(target_page)
+        # Streamlit 1.30+ st.query_params can return a list for a key if multiple are present
+        p = query_params.get("page")
+        target_page = p[0] if isinstance(p, list) else p
+        if target_page:
+            target_page = target_page.replace("+", " ")
+            if target_page in nav_options:
+                default_index = nav_options.index(target_page)
 
     page = st.radio(
         "Navigation",
