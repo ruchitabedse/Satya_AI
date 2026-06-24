@@ -1,8 +1,14 @@
 import requests
+import socket
+import ipaddress
+import logging
+from urllib.parse import urlparse, urljoin
 from bs4 import BeautifulSoup
 import markdownify
 from . import storage
 from .git_handler import GitHandler
+
+logger = logging.getLogger(__name__)
 
 class Scraper:
     def __init__(self, repo_path="."):
@@ -10,9 +16,46 @@ class Scraper:
         self.git_handler = GitHandler(repo_path)
         storage.ensure_satya_dirs()
 
+    def _is_safe_url(self, url):
+        """Validate URL to prevent SSRF by blocking non-global IP addresses."""
+        try:
+            parsed = urlparse(url)
+            if parsed.scheme not in ('http', 'https'):
+                return False
+
+            hostname = parsed.hostname
+            if not hostname:
+                return False
+
+            # Resolve hostname to all associated IP addresses
+            addr_info = socket.getaddrinfo(hostname, None)
+            for _, _, _, _, sockaddr in addr_info:
+                ip = ipaddress.ip_address(sockaddr[0])
+                if not ip.is_global:
+                    return False
+            return True
+        except Exception:
+            return False
+
     def fetch_and_save(self, url, title=None):
         try:
-            response = requests.get(url, timeout=10)
+            # SSRF Protection: Validate URL and handle redirects manually
+            current_url = url
+            max_redirects = 5
+
+            for _ in range(max_redirects):
+                if not self._is_safe_url(current_url):
+                    logger.warning(f"SSRF Protection: Blocked unsafe URL: {current_url}")
+                    return None
+
+                response = requests.get(current_url, timeout=10, allow_redirects=False)
+
+                if 300 <= response.status_code < 400 and 'Location' in response.headers:
+                    # Robust redirect handling using urljoin
+                    current_url = urljoin(current_url, response.headers['Location'])
+                else:
+                    break
+
             response.raise_for_status()
 
             soup = BeautifulSoup(response.content, 'html.parser')
