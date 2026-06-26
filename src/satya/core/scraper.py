@@ -1,6 +1,7 @@
 import requests
 from bs4 import BeautifulSoup
 import markdownify
+from urllib.parse import urlparse
 from . import storage
 from .git_handler import GitHandler
 
@@ -12,6 +13,12 @@ class Scraper:
 
     def fetch_and_save(self, url, title=None):
         try:
+            # Security Fix: SSRF Protection - Validate URL scheme
+            parsed_url = urlparse(url)
+            if parsed_url.scheme not in ('http', 'https'):
+                print(f"Rejected invalid URL scheme: {parsed_url.scheme}")
+                return None
+
             response = requests.get(url, timeout=10)
             response.raise_for_status()
 
