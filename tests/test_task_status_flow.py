@@ -7,6 +7,8 @@ from src.satya.core.tasks import Tasks, STATUS_QUEUED, STATUS_IN_PROGRESS, STATU
 def temp_tasks():
     repo_path = "test_repo"
     os.makedirs(repo_path, exist_ok=True)
+    with open(os.path.join(repo_path, "dummy.txt"), "w") as f:
+        f.write("dummy content for tests")
 
     # Also set the SATYA_DIR globally for tests to mock storage
     import src.satya.core.storage as storage
@@ -34,7 +36,7 @@ def test_valid_transitions(temp_tasks):
     temp_tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": __file__,
+            "path": os.path.join("test_repo", "dummy.txt"),
             "min_length_chars": 10
         }
     })
@@ -59,7 +61,7 @@ def test_invalid_transitions_raise_exception(temp_tasks):
     temp_tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": __file__,
+            "path": os.path.join("test_repo", "dummy.txt"),
             "min_length_chars": 10
         }
     })
@@ -95,7 +97,7 @@ def test_completed_at_set_on_done(temp_tasks):
     temp_tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": __file__,
+            "path": os.path.join("test_repo", "dummy.txt"),
             "min_length_chars": 10
         }
     })
