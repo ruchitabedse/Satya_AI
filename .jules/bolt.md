@@ -11,3 +11,7 @@ BOLT'S PHILOSOPHY:
 ## 2024-05-23 - Flat-file N+1 file reads
 **Learning:** In a flat-file architecture, calling functions that scan the entire data directory (like `get_stale_tasks` or `list_all`) multiple times per request leads to an N+1 disk I/O problem.
 **Action:** Always allow passing already-loaded data into secondary checkers or metrics calculators to reuse in-memory state.
+
+## 2026-06-28 - Mtime-validated JSON caching
+**Learning:** Caching parsed JSON keyed by filepath and validated with `os.path.getmtime` significantly reduces latency in read-heavy applications like the Satya dashboard. Combining this with `os.scandir` for directory traversal provides a compounded speed boost.
+**Action:** Implement mtime-validated caching in core storage modules to mitigate expensive disk I/O and JSON parsing overhead.
