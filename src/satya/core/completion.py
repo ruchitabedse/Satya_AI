@@ -25,10 +25,21 @@ class CompletionChecker:
             path = criteria.get("path")
             min_length = criteria.get("min_length_chars", 0)
 
-            if not path or not os.path.exists(path):
+            if not path:
+                raise CompletionCriteriaNotMet("No path specified for file_exists criteria.")
+
+            # Security Fix: Path Traversal Prevention
+            # Ensure the path is within the repository root
+            abs_repo_path = os.path.realpath(self.repo_path)
+            abs_target_path = os.path.realpath(path)
+
+            if os.path.commonpath([abs_repo_path, abs_target_path]) != abs_repo_path:
+                raise CompletionCriteriaNotMet(f"Security Error: Path {path} is outside the repository root.")
+
+            if not os.path.exists(abs_target_path):
                 raise CompletionCriteriaNotMet(f"File {path} does not exist.")
 
-            file_size = os.path.getsize(path)
+            file_size = os.path.getsize(abs_target_path)
             if file_size < min_length:
                 raise CompletionCriteriaNotMet(f"File {path} is too small ({file_size} bytes < {min_length} bytes required).")
 
