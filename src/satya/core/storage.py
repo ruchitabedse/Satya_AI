@@ -2,9 +2,14 @@ import os
 import json
 import fcntl
 import logging
+import copy
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
+
+# ⚡ Bolt Optimization: In-memory cache for JSON files to reduce disk I/O
+# Stores {filepath: (data_dict, mtime)}
+_json_cache: Dict[str, Any] = {}
 
 SATYA_DIR = "satya_data"
 TASKS_DIR = os.path.join(SATYA_DIR, "tasks")
@@ -32,6 +37,12 @@ def save_json(filepath: str, data: Any) -> bool:
 
                 # Atomic rename
                 os.rename(tmp_filepath, filepath)
+
+                # Update cache after successful write
+                try:
+                    _json_cache[filepath] = (copy.deepcopy(data), os.path.getmtime(filepath))
+                except OSError:
+                    pass
                 return True
             finally:
                 # Release lock
@@ -48,7 +59,21 @@ def save_json(filepath: str, data: Any) -> bool:
 
 def load_json(filepath: str) -> Dict[str, Any]:
     if not os.path.exists(filepath):
+        # Clear cache if file no longer exists
+        if filepath in _json_cache:
+            del _json_cache[filepath]
         return {}
+
+    # Check cache first using mtime validation
+    try:
+        mtime = os.path.getmtime(filepath)
+        if filepath in _json_cache:
+            cached_data, cached_mtime = _json_cache[filepath]
+            if mtime == cached_mtime:
+                return copy.deepcopy(cached_data)
+    except OSError:
+        # Fallback to normal loading if mtime check fails
+        pass
 
     lock_filepath = filepath + ".lock"
 
@@ -59,7 +84,13 @@ def load_json(filepath: str) -> Dict[str, Any]:
             fcntl.flock(lock_f, fcntl.LOCK_SH)
             try:
                 with open(filepath, 'r') as f:
-                    return json.load(f)
+                    data = json.load(f)
+                    # Update cache with deepcopy to prevent external mutation
+                    try:
+                        _json_cache[filepath] = (copy.deepcopy(data), os.path.getmtime(filepath))
+                    except OSError:
+                        pass
+                    return data
             finally:
                 fcntl.flock(lock_f, fcntl.LOCK_UN)
     except Exception as e:
@@ -99,6 +130,8 @@ def delete_task_file(task_id: str) -> bool:
     filepath = get_task_path(task_id)
     if os.path.exists(filepath):
         os.remove(filepath)
+        if filepath in _json_cache:
+            del _json_cache[filepath]
         return True
     return False
 
@@ -107,5 +140,7 @@ def delete_truth_file(filename: str) -> bool:
     filepath = os.path.join(TRUTH_DIR, safe_filename)
     if os.path.exists(filepath):
         os.remove(filepath)
+        if filepath in _json_cache:
+            del _json_cache[filepath]
         return True
     return False
