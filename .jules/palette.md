@@ -1,3 +1,3 @@
-## 2026-03-09 - [Time Formatting Robustness]
-**Learning:** Naive datetime comparisons against parsed ISO timestamps (which are often offset-aware) lead to TypeErrors, causing UI elements like relative time strings ("X min ago") to fail silently or crash the app. Additionally, the 'Z' suffix in ISO strings is not always handled consistently across Python versions.
-**Action:** Always use `datetime.now(timezone.utc)` when comparing against parsed ISO strings. Implement a robust parsing helper that handles 'Z' and offset-aware strings gracefully to ensure UX elements relying on time are always functional.
+## 2026-03-10 - [Keyboard Accessibility for Custom HTML Components]
+**Learning:** In Streamlit apps using `st.markdown(unsafe_allow_html=True)` for custom UI components like promo cards, standard interactivity (clicks) often lacks keyboard support. Users cannot "Tab" to these elements or trigger them with "Enter"/"Space" by default, which is a significant accessibility barrier.
+**Action:** Always add `role="button"`, `tabindex="0"`, and a manual `onkeydown` handler (e.g., `if(event.key === 'Enter') { this.click(); }`) to any interactive HTML container to ensure it is accessible to keyboard and screen reader users.
