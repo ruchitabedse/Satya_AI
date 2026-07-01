@@ -3,6 +3,9 @@ from bs4 import BeautifulSoup
 import markdownify
 from . import storage
 from .git_handler import GitHandler
+import ipaddress
+import socket
+from urllib.parse import urlparse
 
 class Scraper:
     def __init__(self, repo_path="."):
@@ -10,9 +13,33 @@ class Scraper:
         self.git_handler = GitHandler(repo_path)
         storage.ensure_satya_dirs()
 
-    def fetch_and_save(self, url, title=None):
+    def _is_safe_url(self, url):
+        """Check if URL is safe from SSRF by validating scheme and IP."""
         try:
-            response = requests.get(url, timeout=10)
+            parsed = urlparse(url)
+            if parsed.scheme not in ('http', 'https'):
+                return False
+            hostname = parsed.hostname
+            if not hostname:
+                return False
+            try:
+                ip = ipaddress.ip_address(hostname)
+            except ValueError:
+                # Resolve hostname to IP
+                ip_str = socket.gethostbyname(hostname)
+                ip = ipaddress.ip_address(ip_str)
+
+            return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified)
+        except Exception:
+            return False
+
+    def fetch_and_save(self, url, title=None):
+        if not self._is_safe_url(url):
+            print(f"Error: Blocked potentially unsafe URL {url}")
+            return None
+        try:
+            # We disable redirects to prevent SSRF via redirect to local/private IPs
+            response = requests.get(url, timeout=10, allow_redirects=False)
             response.raise_for_status()
 
             soup = BeautifulSoup(response.content, 'html.parser')
