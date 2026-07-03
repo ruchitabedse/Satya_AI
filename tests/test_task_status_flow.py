@@ -31,10 +31,14 @@ def test_valid_transitions(temp_tasks):
     task_id = task["id"]
 
     # Update to a completion criteria that will pass, so we can transition to done
+    # Note: Use a path RELATIVE to repo_path to satisfy security checks
+    test_file = os.path.join("test_repo", "done_marker.txt")
+    with open(test_file, "w") as f: f.write("Completed work content")
+
     temp_tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": __file__,
+            "path": "done_marker.txt",
             "min_length_chars": 10
         }
     })
@@ -56,10 +60,13 @@ def test_invalid_transitions_raise_exception(temp_tasks):
     task = temp_tasks.create_task("Test", "Description")
     task_id = task["id"]
 
+    test_file = os.path.join("test_repo", "done_marker.txt")
+    with open(test_file, "w") as f: f.write("Completed work content")
+
     temp_tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": __file__,
+            "path": "done_marker.txt",
             "min_length_chars": 10
         }
     })
@@ -92,10 +99,13 @@ def test_completed_at_set_on_done(temp_tasks):
     task = temp_tasks.create_task("Test", "Description")
     task_id = task["id"]
 
+    test_file = os.path.join("test_repo", "done_marker.txt")
+    with open(test_file, "w") as f: f.write("Completed work content")
+
     temp_tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": __file__,
+            "path": "done_marker.txt",
             "min_length_chars": 10
         }
     })
