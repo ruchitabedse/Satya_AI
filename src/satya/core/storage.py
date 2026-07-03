@@ -2,6 +2,7 @@ import os
 import json
 import fcntl
 import logging
+import copy
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -10,6 +11,10 @@ SATYA_DIR = "satya_data"
 TASKS_DIR = os.path.join(SATYA_DIR, "tasks")
 TRUTH_DIR = os.path.join(SATYA_DIR, "truth")
 AGENTS_DIR = os.path.join(SATYA_DIR, "agents")
+
+# ⚡ Bolt Optimization: In-memory cache for JSON files
+# Stores {filepath: {"mtime": float, "data": Any}}
+_json_cache: Dict[str, Dict[str, Any]] = {}
 
 def ensure_satya_dirs() -> None:
     os.makedirs(TASKS_DIR, exist_ok=True)
@@ -32,6 +37,17 @@ def save_json(filepath: str, data: Any) -> bool:
 
                 # Atomic rename
                 os.rename(tmp_filepath, filepath)
+
+                # ⚡ Bolt Optimization: Update cache after successful write
+                # Using copy.deepcopy to prevent in-memory mutation from affecting disk state
+                try:
+                    mtime = os.path.getmtime(filepath)
+                    _json_cache[filepath] = {"mtime": mtime, "data": copy.deepcopy(data)}
+                except OSError:
+                    # If we can't get mtime for some reason, just invalidate
+                    if filepath in _json_cache:
+                        del _json_cache[filepath]
+
                 return True
             finally:
                 # Release lock
@@ -48,7 +64,19 @@ def save_json(filepath: str, data: Any) -> bool:
 
 def load_json(filepath: str) -> Dict[str, Any]:
     if not os.path.exists(filepath):
+        # ⚡ Bolt Optimization: Invalidate cache if file no longer exists
+        if filepath in _json_cache:
+            del _json_cache[filepath]
         return {}
+
+    # ⚡ Bolt Optimization: Check cache before disk read
+    try:
+        mtime = os.path.getmtime(filepath)
+        if filepath in _json_cache and _json_cache[filepath]["mtime"] == mtime:
+            # Always return a deepcopy to prevent callers from mutating cached data
+            return copy.deepcopy(_json_cache[filepath]["data"])
+    except OSError:
+        pass
 
     lock_filepath = filepath + ".lock"
 
@@ -59,7 +87,16 @@ def load_json(filepath: str) -> Dict[str, Any]:
             fcntl.flock(lock_f, fcntl.LOCK_SH)
             try:
                 with open(filepath, 'r') as f:
-                    return json.load(f)
+                    data = json.load(f)
+
+                    # ⚡ Bolt Optimization: Update cache
+                    try:
+                        mtime = os.path.getmtime(filepath)
+                        _json_cache[filepath] = {"mtime": mtime, "data": copy.deepcopy(data)}
+                    except OSError:
+                        pass
+
+                    return data
             finally:
                 fcntl.flock(lock_f, fcntl.LOCK_UN)
     except Exception as e:
@@ -90,15 +127,21 @@ def list_tasks() -> List[Dict[str, Any]]:
     if not os.path.exists(TASKS_DIR):
         return []
     tasks = []
-    for f in os.listdir(TASKS_DIR):
-        if f.endswith('.json'):
-            tasks.append(load_json(os.path.join(TASKS_DIR, f)))
+    # ⚡ Bolt Optimization: Use os.scandir() instead of os.listdir()
+    # scandir() is faster as it reduces the number of system calls for file metadata
+    with os.scandir(TASKS_DIR) as entries:
+        for entry in entries:
+            if entry.is_file() and entry.name.endswith('.json'):
+                tasks.append(load_json(entry.path))
     return tasks
 
 def delete_task_file(task_id: str) -> bool:
     filepath = get_task_path(task_id)
     if os.path.exists(filepath):
         os.remove(filepath)
+        # ⚡ Bolt Optimization: Invalidate cache
+        if filepath in _json_cache:
+            del _json_cache[filepath]
         return True
     return False
 
