@@ -41,7 +41,7 @@ def test_file_exists_passes_when_file_present(temp_tasks_and_checker):
     tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": test_file_path,
+            "path": "test.md",
             "min_length_chars": 500
         }
     })
@@ -58,15 +58,13 @@ def test_file_exists_passes_when_file_present(temp_tasks_and_checker):
 def test_file_exists_fails_when_file_missing(temp_tasks_and_checker):
     tasks, checker, repo_path = temp_tasks_and_checker
 
-    test_file_path = os.path.join(repo_path, "missing.md")
-
     task = tasks.create_task("Test", "Desc")
     task_id = task["id"]
 
     tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": test_file_path,
+            "path": "missing.md",
             "min_length_chars": 500
         }
     })
@@ -89,7 +87,7 @@ def test_file_exists_fails_when_too_short(temp_tasks_and_checker):
     tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": test_file_path,
+            "path": "test.md",
             "min_length_chars": 500
         }
     })
@@ -116,7 +114,7 @@ def test_all_subtasks_done_blocks_until_children_complete(temp_tasks_and_checker
         tasks.update_task(cid, {
             "completion_criteria": {
                 "type": "file_exists",
-                "path": test_file,
+                "path": "dummy.txt",
                 "min_length_chars": 1
             }
         })
