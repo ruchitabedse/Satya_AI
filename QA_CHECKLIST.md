@@ -20,6 +20,6 @@
 
 ## 4. Final Sign-off
 - [ ] All tests in `tests/` pass without regressions.
-- [ ] Product Owner review and approval.
-- [ ] Design review and approval.
-- [ ] Support and Marketing notified.
+- [ ] Product Owner review and approval (Owner: Product).
+- [ ] Design review and approval (Owner: Design).
+- [ ] Support and Marketing notified (Owner: Marketing/Support).
