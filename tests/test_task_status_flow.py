@@ -5,7 +5,7 @@ from src.satya.core.tasks import Tasks, STATUS_QUEUED, STATUS_IN_PROGRESS, STATU
 
 @pytest.fixture
 def temp_tasks():
-    repo_path = "test_repo"
+    repo_path = os.path.abspath("test_repo_flow")
     os.makedirs(repo_path, exist_ok=True)
 
     # Also set the SATYA_DIR globally for tests to mock storage
@@ -30,11 +30,16 @@ def test_valid_transitions(temp_tasks):
     task = temp_tasks.create_task("Test", "Description")
     task_id = task["id"]
 
+    # Create a file inside the repo to satisfy the criteria
+    test_file = os.path.join(temp_tasks.repo_path, "done_marker.txt")
+    with open(test_file, "w") as f:
+        f.write("Done!" * 10)
+
     # Update to a completion criteria that will pass, so we can transition to done
     temp_tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": __file__,
+            "path": "done_marker.txt",
             "min_length_chars": 10
         }
     })
@@ -56,10 +61,15 @@ def test_invalid_transitions_raise_exception(temp_tasks):
     task = temp_tasks.create_task("Test", "Description")
     task_id = task["id"]
 
+    # Create a file inside the repo to satisfy the criteria
+    test_file = os.path.join(temp_tasks.repo_path, "done_marker.txt")
+    with open(test_file, "w") as f:
+        f.write("Done!" * 10)
+
     temp_tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": __file__,
+            "path": "done_marker.txt",
             "min_length_chars": 10
         }
     })
@@ -92,10 +102,15 @@ def test_completed_at_set_on_done(temp_tasks):
     task = temp_tasks.create_task("Test", "Description")
     task_id = task["id"]
 
+    # Create a file inside the repo to satisfy the criteria
+    test_file = os.path.join(temp_tasks.repo_path, "done_marker.txt")
+    with open(test_file, "w") as f:
+        f.write("Done!" * 10)
+
     temp_tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": __file__,
+            "path": "done_marker.txt",
             "min_length_chars": 10
         }
     })

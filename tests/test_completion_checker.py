@@ -6,7 +6,7 @@ from src.satya.core.completion import CompletionChecker
 
 @pytest.fixture
 def temp_tasks_and_checker():
-    repo_path = "test_repo"
+    repo_path = os.path.abspath("test_repo")
     os.makedirs(repo_path, exist_ok=True)
 
     import src.satya.core.storage as storage
