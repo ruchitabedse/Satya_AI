@@ -546,65 +546,30 @@ def get_priority_class(priority):
 
 def parse_iso(iso_str):
     """Robust ISO parser that handles Z and ensures timezone awareness."""
-    if not iso_str:
-        return None
+    if not iso_str: return None
     try:
-        # Handle cases like '2023-10-27T10:00:00+00:00Z'
-        if iso_str.endswith('Z'):
-            clean_iso = iso_str.replace('Z', '+00:00')
-        else:
-            clean_iso = iso_str
-
+        clean_iso = iso_str.replace('Z', '+00:00') if iso_str.endswith('Z') else iso_str
         dt = datetime.fromisoformat(clean_iso)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt
-    except:
-        return html.escape(str(iso_str or "N/A"))
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+    except Exception: return None
+
+def format_date(iso_str):
+    """Formats ISO string to human readable date."""
+    dt = parse_iso(iso_str)
+    return dt.strftime("%b %d, %Y") if dt else html.escape(str(iso_str or "N/A"))
 
 def format_time_ago(iso_str):
-    try:
-        # Handle 'Z' suffix and possible double offset in Python 3.11+
-        clean_iso = iso_str
-        if clean_iso.endswith('Z'):
-            clean_iso = clean_iso[:-1]
-            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
-                clean_iso += '+00:00'
-
-        dt = datetime.fromisoformat(clean_iso)
-
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-
-        diff = datetime.now(timezone.utc) - dt
-        if diff.total_seconds() < 0:
-            return "Just now"
-        if diff.days > 0:
-            return f"{diff.days}d ago"
-        hours = diff.seconds // 3600
-        if hours > 0:
-            return f"{hours}h ago"
-        minutes = diff.seconds // 60
-        return f"{minutes}m ago" if minutes > 0 else "Just now"
-    except:
-        return html.escape(str(iso_str or ""))
-
-    now = datetime.now(timezone.utc)
-    diff = now - dt
-    seconds = int(diff.total_seconds())
-
-    if seconds < 0:
-        return "Just now"
-    if seconds < 60:
-        return f"{seconds}s ago"
-    if seconds < 3600:
-        return f"{seconds // 60}m ago"
-    if seconds < 86400:
-        return f"{seconds // 3600}h ago"
-    if diff.days < 30:
-        return f"{diff.days}d ago"
-    if diff.days < 365:
-        return f"{diff.days // 30}mo ago"
+    """Formats ISO string to relative 'time ago'."""
+    dt = parse_iso(iso_str)
+    if not dt: return html.escape(str(iso_str or ""))
+    diff = datetime.now(timezone.utc) - dt
+    s = int(diff.total_seconds())
+    if s < 30: return "Just now"
+    if s < 60: return f"{s}s ago"
+    if s < 3600: return f"{s // 60}m ago"
+    if s < 86400: return f"{s // 3600}h ago"
+    if diff.days < 30: return f"{diff.days}d ago"
+    if diff.days < 365: return f"{diff.days // 30}mo ago"
     return f"{diff.days // 365}y ago"
 
 
@@ -619,19 +584,14 @@ with st.sidebar:
     st.markdown("---")
 
     # Handle Navigation via Query Parameters
-    nav_options = ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner Guide", "SDK Docs"]
+    nav_options = ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"]
     query_params = st.query_params
-    default_index = 0
+    default_idx = 0
     if "page" in query_params:
-        target_page = query_params["page"].replace("+", " ")
-        if target_page in nav_options:
-            default_index = nav_options.index(target_page)
+        target = query_params["page"].replace("+", " ").replace(" Guide", "")
+        if target in nav_options: default_idx = nav_options.index(target)
 
-    page = st.radio(
-        "Navigation",
-        ["Dashboard", "Task Board", "Truth Source", "Agent Logs", "Main Owner", "SDK Docs"],
-        label_visibility="collapsed"
-    )
+    page = st.radio("Navigation", nav_options, index=default_idx, label_visibility="collapsed")
 
     st.markdown("---")
 
@@ -699,11 +659,12 @@ with st.sidebar:
     mobile_headlines = {"A": "Main Owner", "B": "Lead Mission"}
     mobile_ctas = {"1": "Setup", "2": "Start"}
     st.markdown(f"""
-    <div class="promo-card promo-mobile" style="margin: 0.5rem; padding: 1rem;">
+    <div class="promo-card promo-mobile" style="margin: 0.5rem; padding: 1rem;" role="button" tabindex="0"
+         onclick="window.location.href='?page=Main+Owner'">
         <div class="promo-icon" style="font-size: 1.5rem; margin-bottom: 0.5rem;">&#128081;</div>
         <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-primary);">{mobile_headlines[headline_variant]}</div>
         <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.8rem;">Establish Mission Authority</div>
-        <a href="?page=Main+Owner+Guide" class="promo-cta" style="padding: 0.3rem 0.8rem; font-size: 0.7rem; display: block;">{mobile_ctas[cta_variant]}</a>
+        <a href="?page=Main+Owner" class="promo-cta" style="padding: 0.3rem 0.8rem; font-size: 0.7rem; display: block;">{mobile_ctas[cta_variant]}</a>
     </div>
     """, unsafe_allow_html=True)
 
@@ -822,11 +783,11 @@ if page == "Dashboard":
     }
 
     st.markdown(f"""
-    <div class="promo-card promo-hero" onclick="window.location.href='?page=Main+Owner+Guide'">
+    <div class="promo-card promo-hero" role="button" tabindex="0" onclick="window.location.href='?page=Main+Owner'">
         <div class="promo-tag">New Feature</div>
         <div class="promo-title">{hero_headlines[headline_variant]}</div>
         <div class="promo-subtitle">Establish ultimate accountability and truth with the Main Owner feature—the single source of authority for your AI agent's mission.</div>
-        <a href="?page=Main+Owner+Guide" class="promo-cta">{hero_ctas[cta_variant]}</a>
+        <a href="?page=Main+Owner" class="promo-cta">{hero_ctas[cta_variant]}</a>
     </div>
     """, unsafe_allow_html=True)
 
@@ -889,12 +850,12 @@ if page == "Dashboard":
         compact_ctas = {"1": "Get Started", "2": "Enable Now"}
 
         st.markdown(f"""
-        <div class="promo-card promo-compact">
+        <div class="promo-card promo-compact" role="button" tabindex="0" onclick="window.location.href='?page=Main+Owner'">
             <div>
                 <div style="font-weight: 700; color: var(--text-primary);">{compact_headlines[headline_variant]}</div>
                 <div style="font-size: 0.8rem; color: var(--text-secondary);">Unify your agent's mission today.</div>
             </div>
-            <a href="?page=Main+Owner+Guide" class="promo-cta" style="padding: 0.4rem 1rem; font-size: 0.75rem;">{compact_ctas[cta_variant]}</a>
+            <a href="?page=Main+Owner" class="promo-cta" style="padding: 0.4rem 1rem; font-size: 0.75rem;">{compact_ctas[cta_variant]}</a>
         </div>
         """, unsafe_allow_html=True)
 
@@ -1287,6 +1248,12 @@ elif page == "Main Owner":
         ]
         for item in checklist:
             st.markdown(f"&check; {item}")
+
+        st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
+        if st.button("Finalize Setup", type="primary", use_container_width=True):
+            st.balloons()
+            st.success("Main Owner setup finalized successfully!")
+            log_analytics("main_owner_setup_complete", {"source": "onboarding_page"})
 
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
         st.markdown("#### Developer Spec")
