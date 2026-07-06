@@ -562,6 +562,23 @@ def parse_iso(iso_str):
     except:
         return html.escape(str(iso_str or "N/A"))
 
+def format_date(iso_str):
+    """Securely format an ISO timestamp for display with XSS protection."""
+    if not iso_str:
+        return ""
+    try:
+        # Handle 'Z' suffix
+        clean_iso = iso_str
+        if clean_iso.endswith('Z'):
+            clean_iso = clean_iso[:-1]
+            if not ('+' in clean_iso or '-' in clean_iso.split('T')[-1]):
+                clean_iso += '+00:00'
+
+        dt = datetime.fromisoformat(clean_iso)
+        return dt.strftime("%b %d, %Y")
+    except:
+        return html.escape(str(iso_str))
+
 def format_time_ago(iso_str):
     try:
         # Handle 'Z' suffix and possible double offset in Python 3.11+

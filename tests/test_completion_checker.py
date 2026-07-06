@@ -31,7 +31,8 @@ def temp_tasks_and_checker():
 def test_file_exists_passes_when_file_present(temp_tasks_and_checker):
     tasks, checker, repo_path = temp_tasks_and_checker
 
-    test_file_path = os.path.join(repo_path, "test.md")
+    test_file_rel_path = "test.md"
+    test_file_path = os.path.join(repo_path, test_file_rel_path)
     with open(test_file_path, "w") as f:
         f.write("A" * 600)  # 600 chars
 
@@ -41,7 +42,7 @@ def test_file_exists_passes_when_file_present(temp_tasks_and_checker):
     tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": test_file_path,
+            "path": test_file_rel_path,
             "min_length_chars": 500
         }
     })
@@ -58,7 +59,7 @@ def test_file_exists_passes_when_file_present(temp_tasks_and_checker):
 def test_file_exists_fails_when_file_missing(temp_tasks_and_checker):
     tasks, checker, repo_path = temp_tasks_and_checker
 
-    test_file_path = os.path.join(repo_path, "missing.md")
+    test_file_rel_path = "missing.md"
 
     task = tasks.create_task("Test", "Desc")
     task_id = task["id"]
@@ -66,7 +67,7 @@ def test_file_exists_fails_when_file_missing(temp_tasks_and_checker):
     tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": test_file_path,
+            "path": test_file_rel_path,
             "min_length_chars": 500
         }
     })
@@ -79,7 +80,8 @@ def test_file_exists_fails_when_file_missing(temp_tasks_and_checker):
 def test_file_exists_fails_when_too_short(temp_tasks_and_checker):
     tasks, checker, repo_path = temp_tasks_and_checker
 
-    test_file_path = os.path.join(repo_path, "test.md")
+    test_file_rel_path = "test.md"
+    test_file_path = os.path.join(repo_path, test_file_rel_path)
     with open(test_file_path, "w") as f:
         f.write("A" * 100)  # 100 chars, but needs 500
 
@@ -89,7 +91,7 @@ def test_file_exists_fails_when_too_short(temp_tasks_and_checker):
     tasks.update_task(task_id, {
         "completion_criteria": {
             "type": "file_exists",
-            "path": test_file_path,
+            "path": test_file_rel_path,
             "min_length_chars": 500
         }
     })
@@ -109,14 +111,15 @@ def test_all_subtasks_done_blocks_until_children_complete(temp_tasks_and_checker
     # Set child to manual completion (easiest way to bypass check since manual is False)
     # Wait, manual always returns False so we can't mark it as done!
     # Let's set it to file_exists and create the file so we CAN mark them done
-    test_file = os.path.join(repo_path, "dummy.txt")
+    test_file_rel = "dummy.txt"
+    test_file = os.path.join(repo_path, test_file_rel)
     with open(test_file, "w") as f: f.write("!")
 
     for cid in [child1["id"], child2["id"]]:
         tasks.update_task(cid, {
             "completion_criteria": {
                 "type": "file_exists",
-                "path": test_file,
+                "path": test_file_rel,
                 "min_length_chars": 1
             }
         })
@@ -189,3 +192,28 @@ def test_tests_pass_prevents_command_injection(temp_tasks_and_checker):
         pass
 
     assert not os.path.exists(exploit_file), "Vulnerability: exploit file was created!"
+
+def test_file_exists_prevents_path_traversal(temp_tasks_and_checker):
+    tasks, checker, repo_path = temp_tasks_and_checker
+
+    task = tasks.create_task("Path Traversal Task", "Testing path traversal")
+    task_id = task["id"]
+
+    # Attempt to check for a sensitive file outside the repo
+    # /etc/passwd usually exists on linux
+    malicious_path = "/etc/passwd"
+
+    tasks.update_task(task_id, {
+        "completion_criteria": {
+            "type": "file_exists",
+            "path": malicious_path,
+            "min_length_chars": 1
+        }
+    })
+
+    tasks.update_task_status(task_id, STATUS_IN_PROGRESS)
+
+    # Currently this might pass if the file exists!
+    # We want it to raise a security error.
+    with pytest.raises(PermissionError, match="Security Error: Path traversal detected"):
+        tasks.update_task_status(task_id, STATUS_DONE)
