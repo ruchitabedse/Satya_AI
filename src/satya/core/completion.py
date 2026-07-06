@@ -25,10 +25,21 @@ class CompletionChecker:
             path = criteria.get("path")
             min_length = criteria.get("min_length_chars", 0)
 
-            if not path or not os.path.exists(path):
+            if not path:
+                raise CompletionCriteriaNotMet("No path specified for file_exists criteria.")
+
+            # Path Traversal Protection
+            repo_abs_path = os.path.abspath(self.repo_path)
+            # Resolve the path relative to the repo root
+            requested_abs_path = os.path.abspath(os.path.join(self.repo_path, path))
+
+            if os.path.commonpath([repo_abs_path, requested_abs_path]) != repo_abs_path:
+                raise PermissionError("Security Error: Path traversal detected. Access denied to files outside the repository.")
+
+            if not os.path.exists(requested_abs_path):
                 raise CompletionCriteriaNotMet(f"File {path} does not exist.")
 
-            file_size = os.path.getsize(path)
+            file_size = os.path.getsize(requested_abs_path)
             if file_size < min_length:
                 raise CompletionCriteriaNotMet(f"File {path} is too small ({file_size} bytes < {min_length} bytes required).")
 
