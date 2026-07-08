@@ -45,7 +45,7 @@ DARK_VARS = """
 
 LIGHT_VARS = """
 :root {
-    --primary: #6C5CE7;
+    --primary: #6252E3;
     --primary-light: #7C6FF0;
     --primary-dark: #5A4BD1;
     --success: #00B894;
